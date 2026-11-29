@@ -47,7 +47,6 @@ svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke
 .akun small{display:block;color:var(--abu);font-size:11px}
 .akun i{width:34px;height:34px;border-radius:50%;background:var(--navy);color:#fff;display:grid;place-items:center;font-style:normal;font-weight:700}
 main{padding:24px 28px;position:relative;min-height:calc(100vh - 72px)}
-.hamburger{display:none;border:0;background:var(--bg);width:38px;height:38px;border-radius:10px;cursor:pointer;place-items:center}
 
 /* ---- 1.4 Komponen umum (pill, plat, kartu, tombol, kondisi kosong, info) ---- */
 .pill{display:inline-block;padding:3px 10px;border-radius:99px;font-size:11px;font-weight:700;background:#DBEAFE;color:#1D4ED8;white-space:nowrap}
@@ -98,22 +97,53 @@ main{padding:24px 28px;position:relative;min-height:calc(100vh - 72px)}
 @keyframes muat-denyut{50%{transform:scale(.88)}}
 @media (prefers-reduced-motion:reduce){#muat .m-roda:after{animation-duration:2s}#muat .m-roda i{animation:none}}
 
-/* ---- 1.6 Responsif (layar kecil: sidebar jadi menu hamburger) ---- */
+
+/* Kartu kecil saat keluar */
+.pamit{position:fixed;inset:0;z-index:100;background:rgba(243,245,249,.7);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);display:grid;place-items:center;padding:24px;opacity:0;visibility:hidden;transition:opacity .25s,visibility .25s}
+.pamit.tampil{opacity:1;visibility:visible}
+.pamit-kartu{width:min(280px,100%);background:#fff;border:1px solid var(--garis);border-radius:18px;padding:26px 22px 22px;text-align:center;box-shadow:0 16px 40px rgba(10,61,92,.16);transform:translateY(8px) scale(.97);transition:transform .25s}
+.pamit.tampil .pamit-kartu{transform:none}
+.pamit b{display:block;font-size:16px;margin-top:14px;color:var(--teks)}.pamit small{display:block;margin-top:4px;color:var(--abu);font-size:13px}
+.pamit-sp{width:36px;height:36px;margin:0 auto;border:3.5px solid var(--panel);border-top-color:var(--biru);border-radius:50%;animation:pamit-putar .8s linear infinite}
+.pamit-ok{width:42px;height:42px;margin:0 auto;border-radius:50%;background:var(--kuning);color:var(--navy);display:none;place-items:center;animation:pamit-muncul .4s cubic-bezier(.2,1.4,.4,1)}
+.pamit-ok .i{width:22px;height:22px;stroke-width:3}
+.pamit.selesai .pamit-sp{display:none}.pamit.selesai .pamit-ok{display:grid}
+.keluar.sibuk{opacity:.7;cursor:progress}
+@keyframes pamit-putar{to{transform:rotate(360deg)}}
+@keyframes pamit-muncul{from{transform:scale(.4);opacity:0}to{transform:scale(1);opacity:1}}
+@media (prefers-reduced-motion:reduce){.pamit,.pamit-ok,.pamit-kartu{transition:none;animation:none}}
+/* ---- 1.6 Responsif (layar kecil: sidebar diganti bar menu di bawah layar) ---- */
+.bawah,.akun-menu{display:none}
+.akun-wrap{position:relative}
 @media (max-width:900px){
-  .sisi{position:fixed;z-index:40;left:0;top:0;transform:translateX(-100%);transition:transform .25s}
-  .sisi.buka{transform:none;box-shadow:0 0 40px rgba(15,27,45,.25)}
-  .tirai{position:fixed;inset:0;z-index:39;background:rgba(15,27,45,.45);opacity:0;visibility:hidden;transition:opacity .25s,visibility .25s}
-  .tirai.buka{opacity:1;visibility:visible}
-  body.menu-buka{overflow:hidden}
-  .hamburger{display:grid}
+  .sisi{display:none}
   .judul small,.akun div{display:none}
-  .atas{padding:12px 16px;gap:10px}main{padding:16px}
+  .atas{padding:12px 16px;gap:10px}
+  main{padding:16px 16px calc(86px + env(safe-area-inset-bottom))}
   .judul{flex:1;min-width:0}
   .judul b{font-size:15px;white-space:nowrap}
   .kanan{gap:8px;flex:none}
-  .hamburger{width:40px;height:40px;flex:none}
   .lonceng{width:40px;height:40px}
+  .akun{cursor:pointer;-webkit-tap-highlight-color:transparent}
   .akun i{width:38px;height:38px}
+  #toast{bottom:calc(78px + env(safe-area-inset-bottom))}
+
+  /* Bar menu bawah */
+  .bawah{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));position:fixed;left:0;right:0;bottom:0;z-index:30;background:#fff;border-top:1px solid var(--garis);box-shadow:0 -6px 20px rgba(10,61,92,.08);padding:6px 6px calc(6px + env(safe-area-inset-bottom))}
+  .bawah a{display:flex;flex-direction:column;align-items:center;gap:3px;padding:4px 2px;min-height:52px;justify-content:center;color:var(--abu);font-size:11px;font-weight:600;cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent;border-radius:12px}
+  .bawah a .ik{width:50px;height:28px;border-radius:14px;display:grid;place-items:center;transition:background .2s}
+  .bawah a .i{width:21px;height:21px}
+  .bawah a.aktif{color:var(--navy);font-weight:800}
+  .bawah a.aktif .ik{background:var(--kuning)}
+  body.kb .bawah{display:none}                     /* sembunyi saat keyboard terbuka */
+  body.kb main{padding-bottom:16px}
+
+  /* Menu akun (nama + keluar) */
+  .akun-menu{position:absolute;right:0;top:calc(100% + 10px);min-width:210px;background:#fff;border:1px solid var(--garis);border-radius:14px;box-shadow:0 14px 34px rgba(10,61,92,.16);padding:8px;z-index:45}
+  .akun-menu.buka{display:block}
+  .akun-menu .nm{padding:8px 10px 10px;border-bottom:1px solid var(--garis);margin-bottom:6px}
+  .akun-menu .nm b{display:block;font-size:14px}.akun-menu .nm small{color:var(--abu);font-size:12px}
+  .akun-menu button{width:100%;display:flex;gap:8px;align-items:center;padding:11px 10px;border:0;border-radius:10px;background:#FEE2E2;color:var(--merah);font-weight:700;font-size:14px;cursor:pointer}
 }
 /* HP: chip tanggal disembunyikan agar header muat satu baris; lencana kantor ikut disembunyikan di layar sangat sempit */
 @media (max-width:640px){
@@ -170,7 +200,18 @@ main{padding:24px 28px;position:relative;min-height:calc(100vh - 72px)}
 <div class="app">
 
   <!-- ---------- [3a] SIDEBAR ---------- -->
-  <div class="tirai" id="tirai" aria-hidden="true"></div>
+    <!-- Bar menu bawah (hanya layar kecil). data-hal sama dengan sidebar -->
+  <nav class="bawah" id="bawah" aria-label="Menu utama">
+    <a data-hal="beranda" class="aktif"><span class="ik"><svg class="i"><use href="#home"/></svg></span>Beranda</a>
+    <a data-hal="tugas"><span class="ik"><svg class="i"><use href="#list"/></svg></span>Tugas</a>
+    <a data-hal="riwayat"><span class="ik"><svg class="i"><use href="#history"/></svg></span>Riwayat</a>
+    <a data-hal="rating"><span class="ik"><svg class="i"><use href="#star"/></svg></span>Rating</a>
+    <a data-hal="profil"><span class="ik"><svg class="i"><use href="#user"/></svg></span>Profil</a>
+  </nav>
+  <div class="pamit" id="pamit" role="status" aria-live="polite" aria-hidden="true">
+    <div class="pamit-kartu"><div class="pamit-sp"></div><div class="pamit-ok"><svg class="i"><use href="#check"/></svg></div>
+    <b id="pamit-judul">Sedang keluar…</b><small id="pamit-sub">Mengamankan sesi Anda</small></div>
+  </div>
   <aside class="sisi" id="sisi">
     <!-- Logo & nama aplikasi -->
     <div class="logo">
@@ -197,8 +238,6 @@ main{padding:24px 28px;position:relative;min-height:calc(100vh - 72px)}
 
     <!-- ---------- [3b] NAVBAR (header atas) ---------- -->
     <header class="atas">
-      <!-- Tombol hamburger (hanya tampil di layar kecil) -->
-      <button class="hamburger" id="hamburger" aria-label="Buka menu"><svg class="i"><use href="#menu"/></svg></button>
 
       <!-- Judul portal -->
       <div class="judul">
@@ -213,7 +252,9 @@ main{padding:24px 28px;position:relative;min-height:calc(100vh - 72px)}
           <button type="button" class="lonceng" id="lonceng" title="Notifikasi" aria-label="Notifikasi" aria-haspopup="true" aria-expanded="false"><svg class="i"><use href="#bell"/></svg><b id="lonceng-n" hidden>0</b></button>
           <div class="notif" id="notif" hidden role="dialog" aria-label="Notifikasi"></div>
         </div>
-        <div class="akun"><div><b id="u-nama"><?= user.nama ?></b><small>Driver</small></div><i id="u-avatar"><?= String(user.nama || "?").charAt(0).toUpperCase() ?></i></div>
+        <div class="akun-wrap" id="akun-wrap"><div class="akun" id="akun" role="button" tabindex="0" aria-haspopup="true" aria-expanded="false"><div><b id="u-nama"><?= user.nama ?></b><small>Driver</small></div><i id="u-avatar"><?= String(user.nama || "?").charAt(0).toUpperCase() ?></i></div>
+          <div class="akun-menu" id="akun-menu" role="menu"><div class="nm"><b id="am-nama"></b><small>Driver</small></div><button type="button" id="am-keluar" role="menuitem"><svg class="i"><use href="#logout"/></svg>Keluar</button></div>
+        </div>
       </div>
     </header>
 
@@ -373,8 +414,8 @@ var Router = {
     const lama = App.halaman[App.sekarang];
     if (lama && lama.tinggal) lama.tinggal();
     document.querySelectorAll('.halaman').forEach(e => e.hidden = e.id !== 'h-' + nama);
-    document.querySelectorAll('.menu a').forEach(a => a.classList.toggle('aktif', a.dataset.hal === nama));
-    tutupMenu();
+    document.querySelectorAll('.menu a, .bawah a').forEach(a => a.classList.toggle('aktif', a.dataset.hal === nama));
+    tutupAkun();
     App.sekarang = nama;
     if (!hal.siap) { hal.siap = true; if (hal.init) hal.init(); } // init: sekali saja, saat pertama dibuka
     if (hal.tampil) hal.tampil();                                // tampil: setiap kali halaman dibuka
@@ -390,28 +431,48 @@ document.addEventListener('click', e => {
 // Keluar: hapus sesi lalu ganti isi halaman dengan login (tanpa pindah URL, supaya tidak diblokir browser)
 $('#keluar').addEventListener('click', async () => {
   if (!(await konfirmasi('Keluar dari akun?', 'Anda perlu masuk lagi untuk membuka Portal Driver.', 'Keluar'))) return;
-  const tombol = $('#keluar');
-  tombol.disabled = true;
+  const tombol = $('#keluar'), pamit = $('#pamit'), awal = Date.now();
+  const tunggu = ms => new Promise(r => setTimeout(r, ms));
+  const label = tombol.innerHTML;
+  tombol.disabled = true; tombol.classList.add('sibuk'); tombol.textContent = 'Keluar…';
+  tutupAkun();
+  pamit.classList.remove('selesai'); pamit.classList.add('tampil'); pamit.setAttribute('aria-hidden', 'false');
+  $('#pamit-judul').textContent = 'Sedang keluar…'; $('#pamit-sub').textContent = 'Mengamankan sesi Anda';
   try { sessionStorage.removeItem('sid'); } catch (e) {}
   try { await panggil('logoutUser'); } catch (e) {}
   if (UBAH_URL) { try { google.script.history.replace(null, { page: 'login' }); } catch (e) {} }
-  google.script.run
-    .withSuccessHandler(html => { document.open(); document.write(html); document.close(); })
-    .withFailureHandler(() => { tombol.disabled = false; toast('Gagal keluar. Coba lagi.'); })
-    .bukaLogin();
+  let html;
+  try {
+    html = await new Promise((ok, gagal) => google.script.run.withSuccessHandler(ok).withFailureHandler(gagal).bukaLogin());
+  } catch (e) {
+    pamit.classList.remove('tampil'); pamit.setAttribute('aria-hidden', 'true');
+    tombol.disabled = false; tombol.classList.remove('sibuk'); tombol.innerHTML = label;
+    toast('Gagal keluar. Coba lagi.'); return;
+  }
+  await tunggu(Math.max(0, 900 - (Date.now() - awal)));        // minimal tampil agar terasa wajar
+  $('#pamit-judul').textContent = 'Berhasil keluar'; $('#pamit-sub').textContent = 'Sampai jumpa lagi';
+  pamit.classList.add('selesai');
+  await tunggu(700);
+  // halaman login muncul dengan fade-in, bukan tiba-tiba
+  const fade = '<style>html{animation:pamit-masuk .45s ease-out}@keyframes pamit-masuk{from{opacity:0}to{opacity:1}}</style>';
+  if (typeof html === 'string' && /<body[^>]*>/i.test(html)) html = html.replace(/<body[^>]*>/i, m => m + fade);
+  document.open(); document.write(html); document.close();
 });
-function tutupMenu() {
-  $('#sisi').classList.remove('buka'); $('#tirai').classList.remove('buka');
-  document.body.classList.remove('menu-buka'); $('#hamburger').setAttribute('aria-expanded', 'false');
+function tutupAkun() { const m = $('#akun-menu'); if (!m) return; m.classList.remove('buka'); $('#akun').setAttribute('aria-expanded', 'false'); }
+function bukaAkun() {
+  const m = $('#akun-menu'), buka = !m.classList.contains('buka');
+  $('#am-nama').textContent = $('#u-nama').textContent;
+  m.classList.toggle('buka', buka); $('#akun').setAttribute('aria-expanded', String(buka));
 }
-$('#hamburger').addEventListener('click', () => {
-  const buka = !$('#sisi').classList.contains('buka');
-  $('#sisi').classList.toggle('buka', buka); $('#tirai').classList.toggle('buka', buka);
-  document.body.classList.toggle('menu-buka', buka); $('#hamburger').setAttribute('aria-expanded', String(buka));
-});
-$('#tirai').addEventListener('click', tutupMenu);
-document.addEventListener('keydown', e => { if (e.key === 'Escape') tutupMenu(); });
-window.addEventListener('resize', () => { if (window.innerWidth > 900) tutupMenu(); });
+$('#akun').addEventListener('click', () => { if (window.innerWidth <= 900) bukaAkun(); });
+$('#akun').addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && window.innerWidth <= 900) { e.preventDefault(); bukaAkun(); } });
+$('#am-keluar').addEventListener('click', () => { tutupAkun(); $('#keluar').click(); });
+document.addEventListener('click', e => { if (!e.target.closest('#akun-wrap')) tutupAkun(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') tutupAkun(); });
+window.addEventListener('resize', () => { if (window.innerWidth > 900) tutupAkun(); });
+// Keyboard HP terbuka -> bar bawah disembunyikan agar tidak menutupi form
+document.addEventListener('focusin', e => { if (e.target.matches('input:not([type=checkbox]):not([type=radio]):not([type=file]),textarea,select')) document.body.classList.add('kb'); });
+document.addEventListener('focusout', () => setTimeout(() => { if (!document.activeElement || !document.activeElement.matches('input,textarea,select')) document.body.classList.remove('kb'); }, 60));
 $('#u-tgl').textContent = new Date().toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric', timeZone: TZ });
 </script>
 
