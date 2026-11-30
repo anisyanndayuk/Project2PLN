@@ -1,7 +1,7 @@
 <script>
 (function () {
   const R = $('#h-beranda'), q = s => $(s, R);
-  let timer, terakhir;
+  let timer, terakhir, tmrIngat, ingat = null;
 
   const telp = s => { s = String(s || '').replace(/\D/g, ''); return s && s[0] === '8' ? '0' + s : s; }; // nol depan hilang bila NO_HP tersimpan sebagai angka
   const bintang = n => [1, 2, 3, 4, 5].map(i => '<span class="' + (i <= Math.round(n) ? 'on' : '') + '">★</span>').join('');
@@ -58,9 +58,26 @@
     q('#m-semua').dataset.hal = 'tugas';
   }
 
+  // Pengingat berangkat: tampil mulai 60 menit sebelum jam berangkat sampai 3 jam sesudahnya (selama tugas belum dimulai).
+  // Menit dihitung dari epoch jam berangkat dari server dan jam perangkat, diperbarui berkala tanpa memanggil server.
+  const durasi = m => m < 60 ? m + ' menit' : (m % 60 === 0 ? (m / 60) + ' jam' : Math.floor(m / 60) + ' jam ' + (m % 60) + ' menit');
+  function gambarIngat() {
+    const el = q('#b-ingat');
+    if (!el) return;
+    if (!ingat) { el.hidden = true; return; }
+    const menit = Math.ceil((ingat.mulaiMs - Date.now()) / 60000);
+    if (menit > 60 || menit < -180) { el.hidden = true; return; }
+    const info = (ingat.tujuan || 'Perjalanan dinas') + ' · ' + ingat.jam + ' WIB' + (ingat.plat ? ' · ' + ingat.plat : '');
+    el.classList.toggle('mulai', menit <= 0);
+    q('#b-ingat-judul').textContent = menit > 0 ? 'Berangkat ' + durasi(menit) + ' lagi' : 'Waktunya berangkat';
+    q('#b-ingat-teks').textContent = menit > 0 ? info + '. Siapkan kendaraan, lalu tekan Mulai saat berangkat.' : info + (menit < 0 ? ' (terlambat ' + durasi(-menit) + ')' : '') + '. Tekan Mulai di Tugas Saya.';
+    el.hidden = false;
+  }
+
   function render(d) {
     if (!d.ok) return galat(d.pesan, d.kode);
     terakhir = d;
+    ingat = d.pengingat || null; gambarIngat(); clearInterval(tmrIngat); if (ingat) tmrIngat = setInterval(gambarIngat, 20000);
     R.classList.remove('memuat');
     q('#b-galat').hidden = true;
     const pn = d.penugasan || {}, bn = q('#b-info'), pesan = !pn.bisa ? pn.alasan : pn.peringatan;
@@ -125,6 +142,6 @@
     });
   }
 
-  App.daftar('beranda', { init: init, tampil: muat, tinggal: () => clearInterval(timer) });
+  App.daftar('beranda', { init: init, tampil: muat, tinggal: () => { clearInterval(timer); clearInterval(tmrIngat); } });
 })();
 </script>

@@ -127,6 +127,13 @@ function driverBentukTugas_(b, mobil, orang, perj) {
 // FITUR BERANDA
 // ==========================================
 
+// Waktu berangkat tugas (tanggal + jam, WIB) dalam milidetik epoch. NaN bila jam tidak terbaca.
+// Dikirim sebagai epoch supaya hitung mundur di browser tidak tergantung zona waktu perangkat.
+function driverMulaiMs_(t) {
+  if (!t || !t.tanggal || !t.jam) return NaN;
+  return Date.parse(t.tanggal + 'T' + t.jam + ':00+07:00');
+}
+
 // Nama diambil dari sheet PENGGUNA (selalu terbaru), bukan dari salinan sesi saat login.
 // Jika sheet gagal dibaca, pakai nama di sesi sebagai cadangan.
 function namaTerbaru_(user) {
@@ -176,6 +183,8 @@ function driverBeranda(sid) {
     const disetujui = tugas.filter(t => DRV.st(t.status) === 'disetujui' && t.tanggal >= hari).sort(urut);
     const hariIni = disetujui.filter(t => t.tanggal === hari);
     const saatIni = berjalan[0] || hariIni[0] || null;
+    // Pengingat berangkat: tugas Disetujui hari ini yang paling awal. Browser yang menentukan kapan ditampilkan (mulai 60 menit sebelum berangkat).
+    const ingat = hariIni.map(t => ({ t: t, ms: driverMulaiMs_(t) })).filter(x => isFinite(x.ms)).sort((a, b) => a.ms - b.ms)[0];
 
     return {
       ok: true, hari: hari, profilDriverAda: !!drv,
@@ -190,6 +199,7 @@ function driverBeranda(sid) {
       statusHariIni: berjalan.length ? 'bertugas' : hariIni.length ? 'ada' : 'kosong', jumlahHariIni: hariIni.length,
       state: berjalan.length ? 'berjalan' : hariIni.length ? 'siap' : 'kosong',
       saatIni: saatIni,
+      pengingat: ingat ? { id: ingat.t.id, mulaiMs: ingat.ms, jam: ingat.t.jam, tujuan: ingat.t.tujuan || '', plat: ingat.t.plat || '' } : null,
       mendatang: disetujui.filter(t => !saatIni || t.id !== saatIni.id).slice(0, 3),
       totalTugas: berjalan.length + disetujui.length
     };
