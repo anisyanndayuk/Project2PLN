@@ -9,8 +9,9 @@
   const bel = $('#lonceng'), lencana = $('#lonceng-n'), panel = $('#notif');
   if (!bel || !panel) return;
 
-  const IKON = { tugas: 'list', sim: 'idcard', peringatan: 'alert', batal: 'ban', rating: 'star' };
+  const IKON = { tugas: 'list', sim: 'idcard', peringatan: 'alert', batal: 'ban', rating: 'star', pengingat: 'clock' };
   const JEDA = 60000;
+  const sudahToast = {};
   let data = null, galat = false, tmr = null, berhenti = false, sedangMuat = false, sudahPernah = false;
 
   function belum() { return data ? data.daftar.filter(n => !n.dibaca).length : 0; }
@@ -60,6 +61,8 @@
       if (!panel.hidden) gambarPanel();
       if (diam !== true && sudahPernah && belum() > sebelum && panel.hidden) { bel.classList.remove('getar'); void bel.offsetWidth; bel.classList.add('getar'); }
       sudahPernah = true;
+      // Pengingat berangkat juga dimunculkan sebagai toast (sekali per tahap) agar tidak terlewat bila bell tidak dibuka
+      r.daftar.filter(n => n.jenis === 'pengingat' && !n.dibaca && !sudahToast[n.id]).forEach(n => { sudahToast[n.id] = true; toast(n.judul + ' · ' + String(n.teks).split('. ')[0]); });
     } catch (e) {
       galat = true;
       if (!panel.hidden && !data) gambarPanel();
