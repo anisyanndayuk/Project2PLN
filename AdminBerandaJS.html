@@ -1,3 +1,37 @@
+<style>
+  #h-beranda .bisa-klik { cursor: pointer; }
+  #h-beranda tr.bisa-klik:hover td { background: #f5f8ff; }
+  #h-beranda .da-item.bisa-klik:hover { border-color: #0a6c8f; }
+  #h-beranda .sm-cari { width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid #dbe2ea; border-radius: 10px; font: inherit; margin-bottom: 10px; }
+  #h-beranda .sm-chip { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+  #h-beranda .sm-chip button { border: 1px solid #dbe2ea; background: #fff; border-radius: 99px; padding: 6px 12px; font: inherit; font-size: 12px; cursor: pointer; }
+  #h-beranda .sm-chip button.aktif { background: #0b3d5c; border-color: #0b3d5c; color: #fff; }
+  #h-beranda .dt-hero { background: linear-gradient(135deg, #0b3d5c, #0a6c8f); color: #fff; border-radius: 14px; padding: 18px 20px; }
+  #h-beranda .dt-hero small { display: block; font-size: 11px; opacity: .75; }
+  #h-beranda .dt-hero h2 { margin: 2px 0 0; font-size: 22px; color: #fff; overflow-wrap: anywhere; }
+  #h-beranda .dt-hero p { margin: 2px 0 0; font-size: 13px; opacity: .85; }
+  #h-beranda .dt-info { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+  #h-beranda .dt-info > div { flex: 1 1 140px; display: flex; align-items: center; gap: 10px; background: rgba(255,255,255,.13); border-radius: 10px; padding: 9px 12px; }
+  #h-beranda .dt-info svg, #h-beranda .dt-kartu h4 svg { width: 16px; height: 16px; flex: none; }
+  #h-beranda .dt-info b { display: block; font-size: 13px; }
+  #h-beranda .dt-orang { display: flex; align-items: center; gap: 12px; background: #fff; border: 1px solid #e3e9f0; border-radius: 14px; padding: 12px 16px; margin-top: 12px; }
+  #h-beranda .dt-orang i { width: 40px; height: 40px; flex: none; border-radius: 50%; background: #ffe500; color: #0b3d5c; display: grid; place-items: center; font-style: normal; font-weight: 700; }
+  #h-beranda .dt-orang span { flex: 1; min-width: 0; }
+  #h-beranda .dt-orang b { display: block; }
+  #h-beranda .dt-orang small, #h-beranda .dt-orang em { color: #718096; font-size: 12px; font-style: normal; }
+  #h-beranda .dt-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin-top: 12px; }
+  #h-beranda .dt-kartu { background: #fff; border: 1px solid #e3e9f0; border-radius: 14px; padding: 14px 16px; }
+  #h-beranda .dt-kartu.lebar { grid-column: 1 / -1; }
+  #h-beranda .dt-kartu h4 { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; font-size: 13px; color: #0a6c8f; }
+  #h-beranda .dt-kartu dl { margin: 0; }
+  #h-beranda .dt-kartu dl > div { display: flex; justify-content: space-between; gap: 16px; padding: 7px 0; border-top: 1px dashed #e3e9f0; font-size: 13px; }
+  #h-beranda .dt-kartu dt { color: #718096; }
+  #h-beranda .dt-kartu dd { margin: 0; text-align: right; font-weight: 600; overflow-wrap: anywhere; }
+  #h-beranda .dt-catatan { text-align: center; color: #718096; font-size: 12px; margin-top: 12px; }
+  #h-beranda .dt-kiri { margin-right: auto; }
+  #h-beranda .dt-aksi { display: flex; gap: 8px; margin-left: auto; }
+  #h-beranda .dt-aksi .btn { flex: none; width: auto; }
+</style>
 <script>
 (function () {
   const R = $('#h-beranda'), q = s => $(s, R);
@@ -71,7 +105,7 @@ function galat(pesan, kode) {
         ? '<button class="btn utama kecil" data-aksi="proses" data-id="' + esc(p.id) + '">' + ikon('user') + 'Proses</button>' +
           '<button class="btn tolak kecil" data-aksi="tolak" data-id="' + esc(p.id) + '">Tolak</button>'
         : '<span class="cat">Sudah diproses</span>';
-      return '<tr class="' + (p.mendesak ? 'mendesak' : '') + '">' +
+      return '<tr class="bisa-klik ' + (p.mendesak ? 'mendesak' : '') + '" data-aksi="detail" data-id="' + esc(p.id) + '" title="Klik untuk melihat detail">' +
         '<td class="nama"><b>' + esc(p.nama) + '</b>' + (p.hp ? '<small>' + esc(p.hp) + '</small>' : '') +
           '<span class="pill ' + (p.status === 'Disetujui' ? '' : 'tunggu') + '">' + esc(p.status) + '</span></td>' +
         '<td>' + esc(p.bagian) + '</td>' +
@@ -205,7 +239,7 @@ function galat(pesan, kode) {
   }
 
   async function tolak(id) {
-    const p = tabel.concat(pending).filter(x => x.id === id)[0] || { nama: '', tujuan: '' };
+    const p = tabel.concat(pending, semua).filter(x => x.id === id)[0] || { nama: '', tujuan: '' };
     const alasan = await dialog({ judul: 'Tolak pengajuan?', html: rinci([['Pemohon', p.nama], ['Tujuan', p.tujuan]]),
       input: 'Alasan penolakan (wajib, akan dilihat pemohon)', labelYa: 'Ya, tolak pengajuan', labelBatal: 'Batal', bahaya: true });
     if (!alasan) return;
@@ -213,6 +247,8 @@ function galat(pesan, kode) {
       const r = await kirim('adminTolakPengajuan', id, alasan);
       toast(r.pesan); muat(true);
       if (modalAktif === 'pending' || modalAktif === 'assign') bukaPengajuan();
+      else if (modalAktif === 'semua') bukaSemua();
+      else if (modalAktif === 'detail') tutup();
     } catch (e) {
       if (e.kode === 'SESI') { tutup(); galat(e.message, e.kode); return; }
       toast(e.message); muat(true);
@@ -306,17 +342,96 @@ function galat(pesan, kode) {
     } catch (e) { gagalMuat(e); }
   }
 
+  // ---------------- Semua pengajuan & detail ----------------
+  let semua = [], saring = 'semua', cari = '', dariSemua = false;
+  const SARING = [['semua', 'Semua'], ['ditunggu', 'Ditunggu'], ['disetujui', 'Disetujui'], ['berjalan', 'Berjalan'],
+                  ['selesai', 'Selesai'], ['ditolak', 'Ditolak'], ['dibatalkan', 'Dibatalkan']];
+  const WARNA = { ditunggu: 'tunggu', ditolak: 'merah', dibatalkan: 'merah', terlambat: 'merah', berjalan: 'jalan', selesai: 'hijau' };
+  const pil = p => '<span class="pill ' + (WARNA[p.kode] || '') + '">' + esc(p.status) + '</span>';
+  const cocok = (p, k) => k === 'semua' || p.kode === k || (k === 'berjalan' && p.kode === 'terlambat');
+  const kepala = { ikon: 'inbox', warna: 'ic-biru' };
+
+  async function ambilSemua() { semua = (await kirim('adminGetSemuaPengajuan')).daftar || []; }
+
+  async function bukaSemua() {
+    modalAktif = 'semua';
+    popup(shell({ ikon: kepala.ikon, warna: kepala.warna, judul: 'Semua Pengajuan', sub: 'Klik salah satu pengajuan untuk melihat detail', body: memuatHtml(), foot: FOOT_TUTUP }));
+    try { await ambilSemua(); if (modalAktif === 'semua') renderSemua(); }
+    catch (e) { gagalMuat(e); }
+  }
+
+  function renderSemua() {
+    modalAktif = 'semua';
+    popup(shell({ ikon: kepala.ikon, warna: kepala.warna, judul: 'Semua Pengajuan', badge: semua.length + ' Data', sub: 'Klik salah satu pengajuan untuk melihat detail',
+      body: '<input type="search" id="sm-cari" class="sm-cari" placeholder="Cari nama, tujuan, bagian, atau kode" value="' + esc(cari) + '">' +
+        '<div class="sm-chip">' + SARING.map(s => '<button data-aksi="saring" data-k="' + s[0] + '" class="' + (saring === s[0] ? 'aktif' : '') + '">' + s[1] + ' (' + semua.filter(p => cocok(p, s[0])).length + ')</button>').join('') + '</div>' +
+        '<div id="sm-list"></div>', foot: FOOT_TUTUP }));
+    isiSemua();
+  }
+
+  function isiSemua() {
+    const k = cari.toLowerCase();
+    const list = semua.filter(p => cocok(p, saring) && (!k || [p.id, p.nama, p.tujuan, p.bagian, p.keperluan].join(' ').toLowerCase().indexOf(k) > -1));
+    q('#sm-list').innerHTML = list.length ? list.map(p =>
+      '<div class="da-item bisa-klik" data-aksi="detail" data-id="' + esc(p.id) + '"><div class="da-item-main">' +
+        '<div class="da-item-top"><span class="da-idchip">' + esc(p.id) + '</span><b>' + esc(p.nama) + '</b><span class="da-bag">' + esc(p.bagian) + '</span>' + pil(p) + '</div>' +
+        '<div class="da-item-meta"><span>' + ikon('pin') + '<b>' + esc(p.tujuan) + '</b></span><span class="sep"></span><span>' + ikon('clock') + esc(p.rentang) + '</span></div></div></div>'
+    ).join('') : '<div class="da-kosong">Tidak ada pengajuan yang cocok.</div>';
+  }
+
+  async function bukaDetail(id) {
+    dariSemua = modalAktif === 'semua';
+    modalAktif = 'detail';
+    popup(shell({ ikon: kepala.ikon, warna: kepala.warna, judul: 'Detail Pengajuan', sub: id, body: memuatHtml(), foot: FOOT_TUTUP }));
+    try {
+      if (!dariSemua) await ambilSemua();
+      if (modalAktif !== 'detail') return;
+      const p = semua.filter(x => x.id === id)[0];
+      if (!p) { tutup(); toast('Pengajuan tidak ditemukan.'); return; }
+      renderDetail(p);
+    } catch (e) { gagalMuat(e); }
+  }
+
+  // Satu kartu berisi pasangan label - nilai; baris kosong tidak ditampilkan
+  function kartu(ik, judul, baris, lebar) {
+    const isi = baris.filter(b => b[1] !== '' && b[1] != null);
+    return isi.length ? '<section class="dt-kartu' + (lebar ? ' lebar' : '') + '"><h4>' + ikon(ik) + judul + '</h4><dl>' +
+      isi.map(b => '<div><dt>' + b[0] + '</dt><dd>' + esc(b[1]) + '</dd></div>').join('') + '</dl></section>' : '';
+  }
+  const info = (ik, label, nilai) => '<div>' + ikon(ik) + '<span><small>' + label + '</small><b>' + esc(nilai) + '</b></span></div>';
+
+  function renderDetail(p) {
+    const awal = (p.nama || '?').trim().charAt(0).toUpperCase();
+    const body =
+      '<div class="dt-hero"><small>Tujuan</small><h2>' + esc(p.tujuan || '-') + '</h2>' + (p.keperluan ? '<p>' + esc(p.keperluan) + '</p>' : '') +
+        '<div class="dt-info">' + info('calendar', 'Tanggal', p.tanggal) + info('clock', 'Jam', p.jam) + info('users', 'Penumpang', p.penumpang + ' Orang') + '</div></div>' +
+      '<div class="dt-orang"><i>' + esc(awal) + '</i><span><b>' + esc(p.nama) + '</b><small>' + esc([p.bagian, p.hp].filter(Boolean).join(' \u2022 ')) + '</small></span><em>Pemohon</em></div>' +
+      '<div class="dt-grid">' +
+        kartu('car', 'Penugasan', [['Mobil', p.mobil], ['Driver', p.driver], ['No. HP Driver', p.hpDriver]]) +
+        kartu('check', 'Keputusan', [['Waktu', p.diputuskan], ['Oleh', p.admin], ['Alasan ditolak', p.alasanTolak], ['Alasan dibatalkan', p.alasanBatal]]) +
+        kartu('route', 'Realisasi Perjalanan', [['Mulai jalan', p.mulaiJalan], ['Selesai', p.selesaiJalan], ['KM awal', p.kmAwal], ['KM akhir', p.kmAkhir]], true) +
+      '</div>' +
+      (p.diajukan ? '<div class="dt-catatan">Diajukan pada ' + esc(p.diajukan) + '</div>' : '');
+    const foot = (dariSemua ? '<button class="btn sekunder kecil dt-kiri" data-aksi="kembali">Kembali</button>' : '') +
+      '<div class="dt-aksi"><button class="btn sekunder kecil" data-aksi="tutup">Tutup</button>' +
+      (p.bisaDiproses ? '<button class="btn tolak kecil" data-aksi="tolak" data-id="' + esc(p.id) + '">Tolak</button>' +
+        '<button class="btn utama kecil" data-aksi="proses" data-id="' + esc(p.id) + '">' + ikon('user') + 'Proses</button>' : '') + '</div>';
+    popup(shell({ ikon: kepala.ikon, warna: kepala.warna, judul: 'Detail Pengajuan', badge: p.status, badgeCls: WARNA[p.kode] || '', sub: p.id, body: body, foot: foot }));
+  }
+
   // ---------------- Pemasangan ----------------
   const AKSI = {
     ulang: () => muat(true),
     menunggu: bukaPengajuan, jalan: bukaJalan, tersedia: bukaTersedia,
     filter: a => { filterAktif = a.dataset.f; renderTabel(); },
-    semua: () => toast('Halaman semua pengajuan segera hadir'),
+    semua: () => { saring = 'semua'; cari = ''; bukaSemua(); },
+    detail: a => bukaDetail(a.dataset.id), kembali: renderSemua,
+    saring: a => { saring = a.dataset.k; renderSemua(); },
     proses: a => bukaAssign(a.dataset.id), tolak: a => tolak(a.dataset.id), setuju: setujui,
     tutup: tutup, 'batal-presel': () => { presel = null; renderPengajuan(); },
     cek: () => muatTersedia(q('#f-tgl').value, q('#f-jenis').value),
     tugaskan: a => tugaskanUnit(a.dataset.i), kalender: a => kalender(a.dataset.i),
-    'booking-baru': () => toast('Fitur Jadwalkan Booking Baru segera hadir'),
+    'booking-baru': () => toast('Fitur Jadwalkan Booking Baru segera hadir')
   };
 
   function init() {
@@ -333,6 +448,7 @@ function galat(pesan, kode) {
       const a = e.target.closest('[data-aksi]');
       if (a && AKSI[a.dataset.aksi]) AKSI[a.dataset.aksi](a);
     });
+    R.addEventListener('input', e => { if (e.target.id === 'sm-cari') { cari = e.target.value; isiSemua(); } });
     R.addEventListener('change', e => { if (e.target.id === 'sel-mobil') gantiMobil(); });
     document.addEventListener('keydown', e => {
       if (e.key !== 'Escape' || App.sekarang !== 'beranda') return;
@@ -341,6 +457,83 @@ function galat(pesan, kode) {
   }
 
   App.daftar('beranda', { init: init, tampil: () => muat(), tinggal: () => { if (dlgSelesai) dlgSelesai(); tutup(); } });
+})();
+</script>
+
+<style>
+.lonceng{position:relative;cursor:pointer}
+.ntf-angka{position:absolute;top:-5px;right:-5px;min-width:18px;height:18px;padding:0 5px;border-radius:99px;background:var(--merah);color:#fff;font-size:10.5px;font-weight:700;display:grid;place-items:center}
+.ntf-panel{position:fixed;z-index:55;width:340px;max-width:calc(100vw - 24px);max-height:70vh;overflow-y:auto;background:#fff;border:1px solid var(--garis);border-radius:14px;box-shadow:0 18px 44px rgba(15,23,42,.2)}
+.ntf-judul{display:block;padding:12px 16px;border-bottom:1px solid var(--garis)}
+.ntf-item{display:flex;gap:10px;width:100%;text-align:left;padding:11px 16px;border:0;border-bottom:1px solid var(--garis);background:#fff;font:inherit;color:var(--teks);cursor:pointer}
+.ntf-item:hover{background:var(--panel)}
+.ntf-item i{width:9px;height:9px;margin-top:5px;border-radius:50%;flex:none;background:#94A3B8}
+.ntf-item i.merah{background:var(--merah)}.ntf-item i.kuning{background:#EAB308}.ntf-item i.biru{background:#2563EB}
+.ntf-item b{display:block;font-size:12.5px}.ntf-item span{font-size:12.5px;color:#3A4150;overflow-wrap:anywhere}
+.ntf-kosong{padding:28px 16px;text-align:center;color:var(--abu);font-size:13px}
+</style>
+<script>
+(function () {
+  const bel = $('.lonceng');
+  const angkaEl = document.createElement('b');
+  angkaEl.className = 'ntf-angka'; angkaEl.hidden = true;
+  bel.appendChild(angkaEl);
+  bel.setAttribute('role', 'button'); bel.setAttribute('tabindex', '0'); bel.title = 'Notifikasi';
+  const panel = document.createElement('div');
+  panel.className = 'ntf-panel'; panel.hidden = true;
+  document.body.appendChild(panel);
+  let daftar = null, galat = '';
+  const kunci = x => x.jenis + '|' + x.teks;
+  let dibaca = [];
+  try { dibaca = JSON.parse(localStorage.getItem('ntfDibaca')) || []; } catch (e) {}
+
+  function gambar() {
+    const n = daftar ? daftar.length : 0;
+    if (!panel.hidden && daftar && !galat) {   // panel dibuka = semua dianggap sudah dibaca
+      dibaca = daftar.map(kunci);
+      try { localStorage.setItem('ntfDibaca', JSON.stringify(dibaca)); } catch (e) {}
+    }
+    const belum = daftar ? daftar.filter(x => dibaca.indexOf(kunci(x)) === -1).length : 0;
+    angkaEl.hidden = !belum; angkaEl.textContent = belum > 99 ? '99+' : belum;
+    let isi;
+    if (galat) isi = '<div class="ntf-kosong">' + esc(galat) + '</div>';
+    else if (!daftar) isi = '<div class="ntf-kosong">Memuat...</div>';
+    else if (!n) isi = '<div class="ntf-kosong">Tidak ada notifikasi.</div>';
+    else isi = daftar.map(x => '<button type="button" class="ntf-item" data-ke="' + esc(x.hal) + '"><i class="' + esc(x.warna) + '"></i><div><b>' + esc(x.jenis) + '</b><span>' + esc(x.teks) + '</span></div></button>').join('');
+    panel.innerHTML = '<b class="ntf-judul">Notifikasi</b>' + isi;
+  }
+
+  async function muat() {
+    try {
+      const r = await panggil('adminGetNotifikasi');
+      if (r && r.ok) { daftar = r.daftar; galat = ''; }
+      else galat = (r && r.pesan) || 'Gagal memuat notifikasi.';
+    } catch (e) { galat = 'Gagal memuat notifikasi.'; }
+    gambar();
+  }
+
+  function buka() {
+    panel.hidden = !panel.hidden;
+    if (panel.hidden) return;
+    const k = bel.getBoundingClientRect();
+    panel.style.top = (k.bottom + 8) + 'px';
+    panel.style.right = Math.max(12, document.documentElement.clientWidth - k.right) + 'px';
+    gambar(); muat();
+  }
+
+  bel.addEventListener('click', e => { e.stopPropagation(); buka(); });
+  bel.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); buka(); } });
+  panel.addEventListener('click', e => {
+    e.stopPropagation();
+    const item = e.target.closest('[data-ke]');
+    if (item) { panel.hidden = true; Router.pindah(item.dataset.ke); }
+  });
+  document.addEventListener('click', () => { panel.hidden = true; });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') panel.hidden = true; });
+
+  clearInterval(window.ntfTimer);
+  window.ntfTimer = setInterval(() => { if (document.body.contains(panel) && !document.hidden) muat(); }, 60000);
+  muat();
 })();
 </script>
 
