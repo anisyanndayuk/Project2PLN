@@ -75,17 +75,22 @@ function rrKartu(b) {
     '</article>';
 }
 
+function rrBisaNilai(b) {
+  return b.status === 'Selesai' ||
+    (b.status === 'Dibatalkan' && String(b.alasanBatal || '').indexOf('Dibatalkan otomatis oleh sistem:') === 0 && !!b.idDriver);
+}
+
 function rrRenderPerlu() {
   var box = rrEl('rrPerlu');
   if (!box) return;
-  var perlu = RR.semua.filter(function (b) { return b.status === 'Selesai' && !b.rating; });
+  var perlu = RR.semua.filter(function (b) { return rrBisaNilai(b) && !b.rating; });
   var badge = rrEl('rrBadge');
   badge.textContent = perlu.length ? perlu.length + ' Tertunda' : '0 Tertunda';
   badge.classList.toggle('tunda', perlu.length > 0);
   if (typeof setBadgeDinilai === 'function') setBadgeDinilai(perlu.length);
 
   if (!perlu.length) {
-    var adaSelesai = RR.semua.some(function (b) { return b.status === 'Selesai'; });
+    var adaSelesai = RR.semua.some(rrBisaNilai);
     box.innerHTML =
       '<div class="rr-kosongbox"><div class="rr-kb-kiri"><div class="rr-kb-ico"><i class="fas fa-circle-check"></i></div><div>' +
       '<b>' + (adaSelesai ? 'Semua perjalanan dinas telah dinilai' : 'Belum ada perjalanan yang perlu dinilai') + '</b>' +
@@ -98,7 +103,7 @@ function rrRenderPerlu() {
 
 // ---------- Riwayat ----------
 function rrRender() {
-  var selesai = RR.semua.filter(function (b) { return b.status === 'Selesai'; });
+  var selesai = RR.semua.filter(rrBisaNilai);
   var dinilai = selesai.filter(function (b) { return b.rating; }).length;
   rrEl('rrTingkat').innerHTML = '<i class="fas fa-circle-check"></i><span>' +
     (selesai.length ? 'Tingkat penilaian Anda: ' + Math.round(dinilai / selesai.length * 100) + '%' : 'Belum ada perjalanan selesai') + '</span>';
@@ -146,8 +151,9 @@ function rrRenderTabel() {
 
   rrEl('rrBody').innerHTML = tampil.length ? tampil.map(function (b) {
     var selesai = b.status === 'Selesai';
+    var bisa = rrBisaNilai(b);
     var rating;
-    if (!selesai) rating = '<span class="rr-kosong">-</span>';
+    if (!bisa) rating = '<span class="rr-kosong">-</span>';
     else if (b.rating) rating = '<button type="button" class="rr-lihatrt" data-id="' + rrEsc(b.id) + '" title="Lihat penilaian">' + rrBintangStatis(b.rating.nilai) + '<span>' + b.rating.nilai + '</span></button>';
     else rating = '<button type="button" class="rr-beri" data-id="' + rrEsc(b.id) + '"><i class="fas fa-star"></i> Beri Nilai</button>';
     return '<tr>' +

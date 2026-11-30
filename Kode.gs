@@ -227,21 +227,19 @@ function buatId_(t, peran) {
   return prefix + String(maks + 1).padStart(3, '0');
 }
 
-function prosesRegister(nama, username, email, password, peran, bagian, noHp) {
+function prosesRegister(nama, username, email, password, bagian, noHp) {
   var lock = LockService.getScriptLock();
   try {
-    nama = teks_(nama); username = teks_(username); email = teks_(email);
-    peran = teks_(peran); bagian = teks_(bagian);
+    nama = teks_(nama); username = teks_(username); email = teks_(email); bagian = teks_(bagian);
+    var peran = 'Pemohon';   // registrasi publik hanya untuk Pemohon. Admin & Driver dibuat manual di sheet.
     noHp = teks_(noHp).replace(/[\s-]/g, '').replace(/^\+?62/, '0'); // 62812... / +62812... -> 0812...
-    if (peran !== 'Pemohon' && peran !== 'Driver') return { status: 'error', message: 'Pilih peran Pemohon atau Driver.' };
-    if (peran === 'Driver') bagian = ''; // Driver tidak memiliki bagian/unit kerja
-    if (!nama || !username || !email || !password || !noHp || (peran === 'Pemohon' && !bagian)) return { status: 'error', message: 'Semua kolom wajib diisi.' };
+    if (!nama || !username || !email || !password || !noHp || !bagian) return { status: 'error', message: 'Semua kolom wajib diisi.' };
     if (/\d/.test(nama)) return { status: 'error', message: 'Nama lengkap tidak boleh mengandung angka.' };
     if (!/^\S{3,30}$/.test(username)) return { status: 'error', message: 'Username minimal 3 karakter dan tanpa spasi.' };
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { status: 'error', message: 'Format email tidak valid.' };
     if (!/^0\d{8,13}$/.test(noHp)) return { status: 'error', message: 'No. HP tidak valid. Contoh: 081234567890' };
     if (String(password).length < 8) return { status: 'error', message: 'Password minimal 8 karakter.' };
-    if (peran === 'Pemohon' && DAFTAR_BAGIAN.indexOf(bagian) === -1) return { status: 'error', message: 'Bagian tidak valid.' };
+    if (DAFTAR_BAGIAN.indexOf(bagian) === -1) return { status: 'error', message: 'Bagian tidak valid.' };
 
     lock.waitLock(15000);
     var t = bukaTabel_();
@@ -263,12 +261,6 @@ function prosesRegister(nama, username, email, password, peran, bagian, noHp) {
     t.sheet.appendRow(row);
     // Simpan No. HP sebagai teks supaya angka 0 di depan tidak hilang
     t.sheet.getRange(t.sheet.getLastRow(), t.h.NO_HP + 1).setNumberFormat('@').setValue(noHp);
-
-    // Driver baru otomatis dibuatkan baris di sheet DRIVER (gagal di sini tidak membatalkan pendaftaran)
-    if (peran === 'Driver') {
-      try { tambahBarisDriver_(row[t.h.ID_PENGGUNA]); }
-      catch (d) { Logger.log('Gagal membuat baris DRIVER: ' + d.message); }
-    }
 
     try { kirimEmailVerifikasi_(nama, email, token); }
     catch (m) { Logger.log('Gagal kirim email verifikasi: ' + m.message); }
