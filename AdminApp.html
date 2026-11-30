@@ -22,6 +22,13 @@ button{font:inherit;color:inherit}
 svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
 :focus-visible{outline:3px solid var(--biru);outline-offset:2px}
 
+/* ---- Scrollbar ---- */
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:#C3CCDA;border-radius:99px;border:2px solid transparent;background-clip:content-box}
+::-webkit-scrollbar-thumb:hover{background:var(--biru);background-clip:content-box}
+@supports not selector(::-webkit-scrollbar){*{scrollbar-width:thin;scrollbar-color:#C3CCDA transparent}}
+
 /* ---- 1.2 Kerangka & SIDEBAR ---- */
 .app{display:flex;min-height:100vh}
 .sisi{width:232px;background:#fff;border-right:1px solid var(--garis);padding:18px 14px;display:flex;flex-direction:column;position:sticky;top:0;height:100vh;flex:none;overflow-y:auto}
@@ -347,6 +354,85 @@ $('#u-tgl').textContent = new Date().toLocaleDateString('id-ID', { weekday: 'lon
 <?!= includeAdmin_('AdminMobilDriverJS') ?>
 <?!= includeAdmin_('AdminRekapJS') ?>
 <?!= includeAdmin_('AdminPenggunaJS') ?>
+
+<!-- ---------- Tampilan disamakan dengan Portal Driver: logo, loading screen, menu bawah HP ---------- -->
+<style>
+.logo-img{width:40px;height:40px;flex:none;display:block}
+.atas{position:sticky;top:0;z-index:30}
+main{position:relative;min-height:calc(100vh - 72px)}
+/* ---- 1.55 Spinner perpindahan halaman & pemuatan data (tema PLN: biru + kuning, terang) ---- */
+#muat{position:absolute;inset:0;z-index:20;display:flex;align-items:flex-start;justify-content:center;padding-top:16vh;background:var(--bg);opacity:0;visibility:hidden;transition:opacity .18s,visibility .18s}
+#muat.tampil{opacity:1;visibility:visible;transition:none}   /* muncul seketika, hilang memudar */
+#muat .m-kartu{display:flex;flex-direction:column;align-items:center;gap:14px;padding:26px 36px;background:#fff;border:1px solid var(--garis);border-radius:18px;box-shadow:0 10px 30px rgba(11,95,138,.10)}
+#muat .m-roda{position:relative;width:64px;height:64px}
+#muat .m-roda:before{content:"";position:absolute;inset:0;border-radius:50%;border:5px solid var(--panel)}
+#muat .m-roda:after{content:"";position:absolute;inset:0;border-radius:50%;border:5px solid transparent;border-top-color:var(--biru);border-right-color:var(--biru);animation:muat-putar .9s cubic-bezier(.5,.15,.5,.85) infinite}
+#muat .m-roda i{position:absolute;inset:11px;display:grid;place-items:center;border-radius:50%;background:var(--kuning);animation:muat-denyut 1.2s ease-in-out infinite}
+#muat .m-roda svg{width:20px;height:20px;fill:var(--navy)}
+#muat b{font-size:13px;font-weight:600;color:var(--biru);letter-spacing:.2px}
+@keyframes muat-putar{to{transform:rotate(360deg)}}
+@keyframes muat-denyut{50%{transform:scale(.88)}}
+@media (prefers-reduced-motion:reduce){#muat .m-roda:after{animation-duration:2s}#muat .m-roda i{animation:none}}
+
+
+.bawah{display:none}
+@media (max-width:900px){
+  .sisi,.hamburger{display:none}
+  main{padding-bottom:calc(86px + env(safe-area-inset-bottom))}
+  #toast{bottom:calc(78px + env(safe-area-inset-bottom))}
+  .bawah{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));position:fixed;left:0;right:0;bottom:0;z-index:30;background:#fff;border-top:1px solid var(--garis);box-shadow:0 -6px 20px rgba(10,61,92,.08);padding:6px 6px calc(6px + env(safe-area-inset-bottom))}
+  .bawah a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:52px;color:var(--abu);font-size:11px;font-weight:600;cursor:pointer;user-select:none}
+  .bawah a .ik{width:50px;height:28px;border-radius:14px;display:grid;place-items:center}
+  .bawah a.aktif{color:var(--navy);font-weight:800}
+  .bawah a.aktif .ik{background:var(--kuning)}
+}
+</style>
+<script>
+(function () {
+  // ---- Logo & nama (sama dengan Portal Driver) ----
+  $('.logo').innerHTML = '<svg class="logo-img" viewBox="0 0 512 512" role="img" aria-label="BookTrip PLN"><defs><linearGradient id="bt-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0B5F8A"/><stop offset="1" stop-color="#082F47"/></linearGradient><linearGradient id="bt-r" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#BFE3F5"/></linearGradient></defs><rect width="512" height="512" rx="116" fill="url(#bt-g)"/><clipPath id="bt-k"><rect width="512" height="512" rx="116"/></clipPath><circle clip-path="url(#bt-k)" cx="420" cy="90" r="170" fill="#FFE600" opacity=".06"/><!-- B dari satu garis rute --><path d="M168 396 V132 H262 a64 64 0 0 1 0 128 H168 M168 260 H284 a68 68 0 0 1 0 136 H196" fill="none" stroke="url(#bt-r)" stroke-width="46" stroke-linecap="round" stroke-linejoin="round"/><!-- titik awal --><circle cx="168" cy="132" r="22" fill="#FFE600"/><!-- titik tujuan (pin) di ujung rute --><g transform="translate(196 396)"><circle r="46" fill="#FFE600"/><circle r="18" fill="#0A3D5C"/></g></svg><div><b>BookTrip PLN</b><small>Peminjaman Mobil Dinas</small></div>';
+
+  // ---- Bar menu bawah untuk HP ----
+  const item = (attr, ic, teks) => '<a ' + attr + '><span class="ik">' + ikon(ic) + '</span>' + teks + '</a>';
+  const nav = document.createElement('nav');
+  nav.className = 'bawah'; nav.setAttribute('aria-label', 'Menu utama');
+  nav.innerHTML = item('data-hal="beranda"', 'home', 'Beranda') + item('data-hal="mobildriver"', 'car', 'Armada') +
+    item('data-hal="rekap"', 'list', 'Rekap') + item('data-hal="pengguna"', 'users', 'Pengguna') + item('id="bawah-keluar"', 'logout', 'Keluar');
+  document.body.appendChild(nav);
+  $('#bawah-keluar').addEventListener('click', () => $('#keluar').click());
+
+  // ---- Loading screen ----
+  const layar = document.createElement('div');
+  layar.id = 'muat'; layar.setAttribute('role', 'status'); layar.setAttribute('aria-live', 'polite');
+  layar.innerHTML = '<div class="m-kartu"><div class="m-roda"><i><svg><use href="#bolt"/></svg></i></div><b>Memuat data\u2026</b></div>';
+  $('main').appendChild(layar);
+
+  let urut = 0, sejak = 0;
+  const tampil = () => { sejak = Date.now(); layar.classList.add('tampil'); return ++urut; };
+  const sembunyi = id => {
+    if (id !== urut) return;
+    setTimeout(() => { if (id === urut) layar.classList.remove('tampil'); }, Math.max(0, 500 - (Date.now() - sejak)));
+  };
+
+  const pindahLama = Router.pindah;
+  Router.pindah = function (nama) {
+    if (!App.halaman[nama]) return pindahLama.apply(Router, arguments);
+    window.scrollTo(0, 0);
+    const id = tampil();
+    pindahLama.apply(Router, arguments);
+    nav.querySelectorAll('[data-hal]').forEach(a => a.classList.toggle('aktif', a.dataset.hal === nama));
+    sembunyi(id);
+  };
+
+  // data yang belum ada di cache: layar muat tetap tampil sampai datanya datang
+  const ambilLama = window.ambil;
+  window.ambil = async function (kunci) {
+    const id = App.cache[kunci] ? null : tampil();
+    try { return await ambilLama.apply(null, arguments); }
+    finally { if (id !== null) sembunyi(id); }
+  };
+})();
+</script>
 
 <!-- ============================================================
      [7] HALAMAN PERTAMA YANG DIBUKA SETELAH LOGIN

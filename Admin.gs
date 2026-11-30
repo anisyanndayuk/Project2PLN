@@ -71,7 +71,8 @@ const ADM = {
     const mulai = ADM.parseWaktu(o.WAKTU_BERANGKAT);
     let selesai = ADM.parseWaktu(o.WAKTU_TIBA_ESTIMASI);
     if (mulai && (!selesai || selesai <= mulai)) selesai = new Date(mulai.getTime() + ADM.DURASI_DEFAULT_JAM * 3600000);
-    const s = huruf_(o.STATUS);
+    let s = huruf_(o.STATUS);
+    if (s === 'diajukan') s = 'ditunggu';
     const efektif = (s === 'berjalan' && selesai && now > selesai) ? 'terlambat' : s;   // Terlambat dihitung saat dibaca
     return {
       _i: o._i, id: teks_(o.ID_BOOKING), idPemohon: teks_(o.ID_PEMOHON), bagian: teks_(o.BAGIAN),
@@ -909,5 +910,114 @@ function adminGetRiwayat(sid, bulan) {
         durasi: durAda.length ? jumlah(durAda, x => x.durasi) / durAda.length : null
       }
     };
+  });
+}
+
+// ==========================================
+// BOOKTRIP PLN - AdminNotif (isi lonceng admin)
+// Dihitung langsung dari sheet, tidak perlu sheet baru.
+// ==========================================
+function adminGetNotifikasi(sid) {
+  return adminJalankan_(sid, () => {
+    const d = ADM.muat(true);
+    const kini = d.now.getTime(), HARI = 86400000;
+    const list = [];
+    const tambah = (urutan, warna, jenis, teks, hal) => list.push({ urutan: urutan, warna: warna, jenis: jenis, teks: teks, hal: hal });
+    const nama = b => (d.pengguna[b.idPemohon] || {}).nama || b.idPemohon || '-';
+    const mobil = id => { const m = d.mobil.filter(x => teks_(x.ID_MOBIL) === id)[0]; return m ? teks_(m.JENIS) : (id || 'Mobil'); };
+    const waktu = x => x ? ADM.tgl(x) + ' ' + ADM.jam(x) : '-';
+    const baru = x => !!x && kini - x.getTime() <= 7 * HARI;   // hanya 7 hari terakhir
+    const kolomBatal = d.tBooking.h.ALASAN_BATAL;
+
+    let menunggu = 0;
+    d.booking.forEach(b => {
+      if (b.status === 'ditunggu' || b.status === 'diajukan') {
+        if (ADM.mendesak(b, d.now)) tambah(2, 'kuning', 'Mendesak', nama(b) + ', ' + b.tujuan + ', ' + waktu(b.mulai), 'beranda');
+        else menunggu++;
+      } else if (b.statusEfektif === 'terlambat') {
+        tambah(1, 'merah', 'Terlambat', mobil(b.idMobil) + ' belum kembali (est. ' + waktu(b.selesai) + ')', 'beranda');
+      } else if (b.statusEfektif === 'disetujui' && b.mulai && b.mulai.getTime() < kini && baru(b.mulai)) {
+        tambah(3, 'kuning', 'Belum dimulai', mobil(b.idMobil) + ' ke ' + b.tujuan + ', jadwal ' + waktu(b.mulai), 'beranda');
+      } else if (b.status === 'dibatalkan' && baru(b.mulai)) {
+        const alasan = kolomBatal === undefined ? '' : teks_(d.tBooking.data[b._i][kolomBatal]);
+        tambah(5, 'abu', 'Dibatalkan', nama(b) + ', ' + b.tujuan + (alasan ? ' (' + alasan + ')' : ''), 'rekap');
+      }
+    });
+    if (menunggu) tambah(4, 'biru', 'Baru', menunggu + ' pengajuan menunggu persetujuan', 'beranda');
+
+    d.driver.forEach(r => {
+      const exp = ADM.parseWaktu(r.MASA_BERLAKU_SIM);
+      if (!exp || !aktif_(r.STATUS_AKUN)) return;
+      const sisa = Math.floor((exp.getTime() + HARI - kini) / HARI);
+      if (sisa <= 30) tambah(6, sisa <= 0 ? 'merah' : 'kuning', 'SIM', ADM.namaDriver(d, r) + (sisa <= 0 ? ', SIM sudah habis ' : ', SIM habis ') + ADM.tgl(exp), 'mobildriver');
+    });
+
+    Object.keys(d.perjalanan).forEach(id => {
+      const p = d.perjalanan[id], catatan = teks_(p.CATATAN_KENDALA);
+      if (catatan && catatan !== '-' && baru(ADM.parseWaktu(p.WAKTU_SELESAI) || ADM.parseWaktu(p.WAKTU_MULAI))) {
+        tambah(7, 'kuning', 'Kendala', mobil(teks_(p.ID_MOBIL)) + ': ' + catatan, 'rekap');
+      }
+    });
+
+    ADM.objek(bukaSheet_('RATING', []), 'ID_BOOKING').forEach(o => {
+      const nilai = Number(String(o.NILAI).replace(',', '.'));
+      if (nilai >= 1 && nilai <= 2 && baru(ADM.parseWaktu(o.TANGGAL))) {
+        const r = d.driver.filter(x => teks_(x.ID_DRIVER) === teks_(o.ID_DRIVER))[0];
+        tambah(8, 'merah', 'Rating rendah', nilai + ' bintang untuk ' + (r ? ADM.namaDriver(d, r) : '-') + (teks_(o.KOMENTAR) ? ': ' + teks_(o.KOMENTAR) : ''), 'rekap');
+      }
+    });
+
+    list.sort((a, c) => a.urutan - c.urutan);
+    return { ok: true, daftar: list };
+  });
+}
+
+// ---------- Profil admin yang sedang login (tempel di paling bawah Admin.gs) ----------
+function adminGetProfil(sid) {
+  return adminJalankan_(sid, user => {
+    const o = ADM.objek(bukaSheet_(ADM.S_PENGGUNA, []), 'ID_PENGGUNA').filter(x => teks_(x.ID_PENGGUNA) === teks_(user.id))[0];
+    if (!o) throw new Error('Data akun tidak ditemukan.');
+    // hanya kolom yang aman: password dan token tidak pernah dikirim ke browser
+    return { ok: true, profil: {
+      id: teks_(o.ID_PENGGUNA), nama: teks_(o.NAMA), username: teks_(o.USERNAME), email: teks_(o.EMAIL),
+      hp: teks_(o.NO_HP), bagian: teks_(o.BAGIAN), peran: teks_(o.PERAN), verifikasi: teks_(o.STATUS_VERIFIKASI)
+    } };
+  });
+}
+
+// ===== Semua Pengajuan + detail =====
+function adminGetSemuaPengajuan(sid) {
+  return adminJalankan_(sid, () => {
+    const d = ADM.muat(true);
+    const mentah = {};
+    ADM.objek(d.tBooking, 'ID_BOOKING').forEach(o => { mentah[teks_(o.ID_BOOKING)] = o; });
+    const waktu = v => { const w = ADM.parseWaktu(v); return w ? ADM.tgl(w) + ' ' + ADM.jam(w) + ' WIB' : ''; };
+
+    const daftar = d.booking.slice()
+      .sort((a, c) => (c.mulai ? c.mulai.getTime() : 0) - (a.mulai ? a.mulai.getTime() : 0))
+      .map(b => {
+        const o = mentah[b.id] || {};
+        const pj = d.perjalanan[b.id] || {};
+        const m = d.mobil.filter(x => teks_(x.ID_MOBIL) === b.idMobil)[0];
+        const r = d.driver.filter(x => teks_(x.ID_DRIVER) === b.idDriver)[0];
+        const akunDriver = r ? (d.pengguna[teks_(r.ID_PENGGUNA)] || {}) : {};
+        const admin = d.pengguna[teks_(o.ID_ADMIN)] || {};
+        const x = ADM.item(b, d);
+        x.kode = b.statusEfektif;
+        x.diajukan = waktu(o.WAKTU_PENGAJUAN);
+        x.mobil = m ? teks_(m.JENIS) + ' - ' + teks_(m.PLAT) : '';
+        x.driver = r ? ADM.namaDriver(d, r) : '';
+        x.hpDriver = akunDriver.hp || '';
+        x.diputuskan = waktu(o.WAKTU_KEPUTUSAN);
+        x.admin = admin.nama || '';
+        x.alasanTolak = teks_(o.ALASAN_TOLAK);
+        x.alasanBatal = teks_(o.ALASAN_BATAL);
+        x.mulaiJalan = waktu(pj.WAKTU_MULAI);
+        x.selesaiJalan = waktu(pj.WAKTU_SELESAI);
+        x.kmAwal = teks_(pj.KM_AWAL);
+        x.kmAkhir = teks_(pj.KM_AKHIR);
+        return x;
+      });
+    return { ok: true, daftar: daftar };
   });
 }

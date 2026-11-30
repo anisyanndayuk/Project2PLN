@@ -151,7 +151,7 @@
       fld('jenis', 'Jenis / Nama Unit', inp('jenis', 'text', x.jenis, 'maxlength="60" placeholder="Contoh: Toyota Innova Reborn 2.4 G"'), true) +
       fld('plat', 'Plat Nomor', inp('plat', 'text', x.plat, 'maxlength="15" placeholder="N 1420 AP" style="text-transform:uppercase"')) +
       fld('kapasitas', 'Kapasitas (Penumpang)', inp('kapasitas', 'number', x.kapasitas || '', 'min="1" max="60"')) +
-      fld('asal', 'Asal / Pool', inp('asal', 'text', x.asal, 'maxlength="60" placeholder="Pool UP3 Malang"')) +
+      fld('asal', 'Asal', inp('asal', 'text', x.asal, 'maxlength="60" placeholder="UP3 Malang"')) +
       fld('km', 'KM Terakhir', inp('km', 'text', String(x.km || '').replace(/[^0-9]/g, ''), 'inputmode="numeric" placeholder="Contoh: 68302"')) +
       fld('tetap', 'Driver Tetap', sel('tetap', tetap, x.idDriverTetap || '')) +
       fld('status', 'Status Unit', sel('status', status.map(s => [s, s]), cur)) +
