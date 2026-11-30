@@ -127,6 +127,16 @@ function driverBentukTugas_(b, mobil, orang, perj) {
 // FITUR BERANDA
 // ==========================================
 
+// Nama diambil dari sheet PENGGUNA (selalu terbaru), bukan dari salinan sesi saat login.
+// Jika sheet gagal dibaca, pakai nama di sesi sebagai cadangan.
+function namaTerbaru_(user) {
+  try {
+    const t = bukaTabel_(), i = cariBaris_(t, 'ID_PENGGUNA', user.id);
+    if (i !== -1) { const n = String(t.data[i][t.h.NAMA] || '').trim(); if (n) return n; }
+  } catch (e) {}
+  return user.nama || 'Pengguna';
+}
+
 // Identitas HANYA dari sesi di server (sid), tidak pernah dari data kiriman browser.
 function driverBeranda(sid) {
   try {
@@ -169,7 +179,7 @@ function driverBeranda(sid) {
 
     return {
       ok: true, hari: hari, profilDriverAda: !!drv,
-      pengguna: { nama: user.nama || 'Pengguna' },
+      pengguna: { nama: namaTerbaru_(user) },
       jenisDriver: drv ? String(drv.JENIS_DRIVER || '') : '',      // Tetap / Pengganti
       statusDriver: drv ? String(DRV.statusDrv(drv) || '') : '',           // Siap Tugas / Bertugas / Nonaktif / SIM Perlu Dicek
       penugasan: driverBisaDitugaskan_(drv, hari),

@@ -124,11 +124,6 @@ h2{font-size:25px;font-weight:800;letter-spacing:-.3px}
       </div>
       <div class="field"><label for="regHp">No. HP</label>
         <div class="inp"><input id="regHp" type="tel" inputmode="tel" placeholder="Contoh: 081234567890" autocomplete="off"><i class="fas fa-phone"></i></div><div id="errHp" class="em"></div></div>
-      <div class="grp"><b>Peran</b>
-        <div class="seg">
-          <label class="opt"><input type="radio" name="regPeran" value="Pemohon" checked><span><i class="far fa-user"></i>Pemohon</span></label>
-          <label class="opt"><input type="radio" name="regPeran" value="Driver"><span><i class="fas fa-car-side"></i>Driver</span></label>
-        </div></div>
       <div class="field" id="fieldBagian"><label for="regBagian">Bagian / unit kerja</label>
         <div class="inp"><select id="regBagian"><option value="" disabled selected>Pilih Bagian...</option>
           <? for (var i = 0; i < daftarBagian.length; i++) { ?><option value="<?= daftarBagian[i] ?>"><?= daftarBagian[i] ?></option><? } ?>
@@ -273,14 +268,6 @@ $('regHp').addEventListener('blur', function () {
   else if (!HP_RE.test(v)) setErr('regHp', 'errHp', 'No. HP tidak valid. Contoh: 081234567890');
 });
 $('regBagian').addEventListener('change', () => clrErr('regBagian', 'errBagian'));
-// Pemohon: field Bagian/Unit Kerja tampil. Driver: field Bagian disembunyikan.
-function aturPeran() {
-  const driver = document.querySelector('input[name=regPeran]:checked').value === 'Driver', s = $('regBagian');
-  $('fieldBagian').style.display = driver ? 'none' : '';
-  s.disabled = driver;
-  if (driver) { s.value = ''; clrErr('regBagian', 'errBagian'); }
-}
-document.querySelectorAll('input[name=regPeran]').forEach(r => r.addEventListener('change', aturPeran));
 $('regPassword').addEventListener('blur', function () {
   this.value && this.value.length < 8 ? setErr('regPassword', 'errPassword', 'Password minimal 8 karakter.') : clrErr('regPassword', 'errPassword');
 });
@@ -324,12 +311,12 @@ $('loginForm').addEventListener('submit', function (e) {
 $('registerForm').addEventListener('submit', function (e) {
   e.preventDefault();
   const nama = $('regNama').value.trim(), user = $('regUsername').value.trim(), mail = $('regEmail').value.trim(),
-        peran = document.querySelector('input[name=regPeran]:checked').value, bag = $('regBagian').value, pw = $('regPassword').value, cf = $('regConfirm').value, hp = $('regHp').value.trim();
+        bag = $('regBagian').value, pw = $('regPassword').value, cf = $('regConfirm').value, hp = $('regHp').value.trim();
   if (!nama) setErr('regNama', 'errNama', 'Nama lengkap wajib diisi.');
   if (!/^\S{3,30}$/.test(user)) setErr('regUsername', 'errUsername', user ? 'Username minimal 3 karakter dan tanpa spasi.' : 'Username wajib diisi.');
   if (!EMAIL_RE.test(mail)) setErr('regEmail', 'errEmail', 'Format email tidak valid.');
   if (!HP_RE.test(hp)) setErr('regHp', 'errHp', hp ? 'No. HP tidak valid. Contoh: 081234567890' : 'No. HP wajib diisi.');
-  if (peran === 'Pemohon' && !bag) setErr('regBagian', 'errBagian', 'Pilih bagian terlebih dahulu.');
+  if (!bag) setErr('regBagian', 'errBagian', 'Pilih bagian terlebih dahulu.');
   if (pw.length < 8) setErr('regPassword', 'errPassword', 'Password minimal 8 karakter.');
   if (pw !== cf) setErr('regConfirm', 'errConfirm', 'Konfirmasi password tidak sama.');
   const salah = document.querySelector('#registerForm .bad');
@@ -341,13 +328,13 @@ $('registerForm').addEventListener('submit', function (e) {
     .withSuccessHandler(function (r) {
       busy(btn, false);
       if (r.status !== 'success') return Swal.fire({ icon: 'error', title: 'Pendaftaran gagal', text: r.message, confirmButtonColor: '#F7E52A' });
-      $('registerForm').reset(); aturPeran();
+      $('registerForm').reset();
       $('targetEmail').innerText = mail;
       pindahHalaman('view-verify');
       startCooldown(60);
     })
     .withFailureHandler(function () { busy(btn, false); gagal(); })
-    .prosesRegister(nama, user, mail, pw, peran, bag, hp);
+    .prosesRegister(nama, user, mail, pw, bag, hp);
 });
 
 // ---------- Verifikasi: kirim ulang + cooldown ----------
@@ -438,7 +425,6 @@ function pulihkanSesi() {
     if (!RESET_TOKEN) tolak('Link reset tidak lengkap. Minta link baru.');
     else google.script.run.withSuccessHandler(r => { if (r.status !== 'success') tolak(r.message); }).validasiTokenReset(RESET_TOKEN);
   }
-  aturPeran();
   pindahHalaman(awal);
   if (awal === 'view-login') pulihkanSesi();
 })();

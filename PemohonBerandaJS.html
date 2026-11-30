@@ -61,7 +61,7 @@ function bpRenderRingkas() {
 function bpRenderNotif() {
   var r = bp.data.ringkasan, n = [];
   if (r.perluDinilai) n.push(r.perluDinilai + ' perjalanan menunggu penilaian Anda.');
-  if (r.menunggu) n.push(r.menunggu + ' booking menunggu persetujuan dispatcher.');
+  if (r.menunggu) n.push(r.menunggu + ' booking menunggu persetujuan admin.');
   if (bp.data.mendatang) n.push('Perjalanan ' + bp.data.mendatang.status.toLowerCase() + ': ' + bp.data.mendatang.tujuan + ', ' + bpTgl(bp.data.mendatang.tanggal) + '.');
   setNotif(n);
 }
@@ -138,7 +138,7 @@ function bpRenderNilai() {
   el.innerHTML = '<div class="rgrid">' + list.map(function (b) {
     var siapa = [b.driver ? b.driver.nama : '', b.mobil ? b.mobil.plat : ''].filter(Boolean).join(' \u2022 ');
     return '<div class="rc" data-id="' + bpEsc(b.id) + '" data-n="0">' +
-      '<div class="k">Perjalanan Selesai \u2022 ' + bpEsc(bpTgl(b.tanggal)) + '</div>' +
+      '<div class="k">' + (b.status === 'Selesai' ? 'Perjalanan Selesai' : 'Dibatalkan Otomatis') + ' \u2022 ' + bpEsc(bpTgl(b.tanggal)) + '</div>' +
       '<h3>' + bpEsc(b.tujuan) + '</h3>' + (siapa ? '<div class="who"><i class="far fa-user"></i>' + bpEsc(siapa) + '</div>' : '') +
       '<div class="rbox"><span>Bagaimana pelayanan driver &amp; kondisi armada?</span><div class="stars" role="group" aria-label="Beri bintang">' +
       [1, 2, 3, 4, 5].map(function (n) { return '<button type="button" data-n="' + n + '" aria-label="' + n + ' bintang">&#9733;</button>'; }).join('') +
@@ -175,7 +175,7 @@ function bpMuat(awal) {
       bp.data = r;
       bpEl('bpLoading').style.display = 'none';
       bpEl('bpIsi').style.display = '';
-      bpRenderRingkas(); bpRenderTabel(); bpRenderMendatang(); bpRenderNilai(); bpRenderNotif();
+      bpRenderRingkas(); bpRenderTabel(); bpRenderMendatang(); bpRenderNilai(); bpRenderNotif(); 
     })
     .withFailureHandler(function () {
       if (tok !== bp.token || !bpEl('bpTabel')) return;

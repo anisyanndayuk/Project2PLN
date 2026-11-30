@@ -17,7 +17,9 @@ const STATUS_BARU = 'Diajukan';
 const STATUS_BISA_BATAL = ['Diajukan'];     
 const MAKS_PENUMPANG = 6;
 const MIN_HARI_BOOKING = 2;   // minimal H-2
-
+const BATAS_TELAT_MENIT = 60;   // dibatalkan otomatis bila belum berangkat lewat 60 menit dari jadwal
+const NOTIF_HARI = 3;           // notifikasi pembatalan tampil 3 hari
+const ALASAN_OTOMATIS = 'Dibatalkan otomatis oleh sistem:';
 
 // ==========================================
 // DASHBOARD PEMOHON
@@ -26,7 +28,51 @@ const MIN_HARI_BOOKING = 2;   // minimal H-2
 
 function sesiPemohon_(sid) {
   var u = getSesi(sid);
-  return u && u.peran === 'Pemohon' ? u : null;
+  if (!(u && u.peran === 'Pemohon')) return null;
+  bataskanOtomatis_(u);
+  return u;
+}
+
+function teksBatas_() {
+  var m = BATAS_TELAT_MENIT;
+  return m % 60 === 0 ? (m / 60) + ' jam' : m + ' menit';
+}
+
+// Boleh dinilai: perjalanan Selesai, atau dibatalkan otomatis tetapi sudah punya driver
+function bisaDinilai_(status, alasan, idDriver) {
+  if (status === 'Selesai') return true;
+  return status === 'Dibatalkan' && String(alasan).indexOf(ALASAN_OTOMATIS) === 0 && !!idDriver;
+}
+
+// Membatalkan booking milik pemohon ini yang jadwal berangkatnya sudah lewat batas.
+// Dipanggil dari sesiPemohon_, jadi jalan di setiap halaman Pemohon (maksimal sekali per 60 detik).
+function bataskanOtomatis_(u) {
+  var cache = CacheService.getScriptCache(), kunci = 'auto_' + u.id;
+  if (cache.get(kunci)) return;
+  var lock = LockService.getScriptLock();
+  try {
+    if (!lock.tryLock(5000)) return;
+    cache.put(kunci, '1', 60);
+    var bk = bukaSheet_('BOOKING', KOLOM_BOOKING);
+    var sekarang = Date.now();
+    bk.data.forEach(function (r, i) {
+      if (teks_(r[bk.h.ID_PEMOHON]) !== u.id) return;
+      var st = teks_(r[bk.h.STATUS]) || STATUS_BARU;
+      if (st !== 'Diajukan' && st !== 'Disetujui') return;   // Berjalan dan Selesai tidak disentuh
+      var w = waktuBagian_(r[bk.h.WAKTU_BERANGKAT]);
+      if (!w.tgl || !w.jam) return;
+      var berangkat = Utilities.parseDate(w.tgl + ' ' + w.jam, TZ, 'yyyy-MM-dd HH:mm').getTime();
+      if (sekarang <= berangkat + BATAS_TELAT_MENIT * 60000) return;
+      tulis_(bk, i, 'STATUS', 'Dibatalkan');
+      tulis_(bk, i, 'ALASAN_BATAL', ALASAN_OTOMATIS + (st === 'Disetujui'
+        ? ' tidak ada keberangkatan lebih dari ' + teksBatas_() + ' dari jadwal.'
+        : ' pengajuan tidak diproses sampai jadwal berangkat.'));
+    });
+  } catch (err) {
+    Logger.log('bataskanOtomatis_: ' + err.message);   // gagal di sini tidak boleh merusak halaman
+  } finally {
+    try { lock.releaseLock(); } catch (x) {}
+  }
 }
 
 // Memecah nilai tanggal-waktu (Date dari Sheets, atau teks) menjadi tanggal 'yyyy-MM-dd' dan jam 'HH:mm'
@@ -120,7 +166,12 @@ function getBerandaPemohon(sid) {
     var terdekat = function (daftar) { return daftar.sort(function (a, b) { return a._urut > b._urut ? 1 : -1; })[0]; };
     var mendatang = terdekat(milikku.filter(function (b) { return b.status === 'Berjalan'; })) ||
       terdekat(milikku.filter(function (b) { return b.status === 'Disetujui' && b.tanggal >= hariIni; })) || null;
-    var perluDinilai = milikku.filter(function (b) { return b.status === 'Selesai' && !sudahDinilai[b.id]; });
+    var perluDinilai = milikku.filter(function (b) { return bisaDinilai_(b.status, b.alasanBatal, b.idDriver) && !sudahDinilai[b.id]; });
+
+    var batasNotif = Utilities.formatDate(new Date(Date.now() - NOTIF_HARI * 86400000), TZ, 'yyyy-MM-dd');
+    var batalOtomatis = milikku.filter(function (b) {
+      return b.status === 'Dibatalkan' && b.alasanBatal.indexOf(ALASAN_OTOMATIS) === 0 && b.tanggal >= batasNotif;
+    });
 
     return {
       status: 'success',
@@ -132,7 +183,8 @@ function getBerandaPemohon(sid) {
       },
       booking: milikku.slice(0, 200),
       mendatang: mendatang,
-      perluDinilai: perluDinilai.slice(0, 10)
+      perluDinilai: perluDinilai.slice(0, 10),
+      batalOtomatis: batalOtomatis.slice(0, 10)
     };
   } catch (err) {
     return { status: 'error', message: 'Gagal memuat data: ' + err.message };
@@ -152,7 +204,9 @@ function kirimRating(sid, idBooking, bintang, komentar) {
     var rt = bukaSheet_('RATING', KOLOM_RATING);
     var i = cariBaris_(bk, 'ID_BOOKING', idBooking);
     if (i === -1 || teks_(bk.data[i][bk.h.ID_PEMOHON]) !== u.id) return { status: 'error', message: 'Booking tidak ditemukan.' };
-    if (teks_(bk.data[i][bk.h.STATUS]) !== 'Selesai') return { status: 'error', message: 'Hanya perjalanan yang sudah selesai yang bisa dinilai.' };
+    if (!bisaDinilai_(teks_(bk.data[i][bk.h.STATUS]), teks_(bk.data[i][bk.h.ALASAN_BATAL]), teks_(bk.data[i][bk.h.ID_DRIVER]))) {
+      return { status: 'error', message: 'Perjalanan ini belum bisa dinilai.' };
+    }
     if (rt.data.some(function (r) { return teks_(r[rt.h.ID_BOOKING]) === teks_(idBooking); })) {
       return { status: 'error', message: 'Perjalanan ini sudah dinilai.' };
     }
@@ -374,5 +428,32 @@ function getRiwayatPemohon(sid) {
     return { status: 'success', booking: daftar.slice(0, 500) };
   } catch (err) {
     return { status: 'error', message: 'Gagal memuat riwayat: ' + err.message };
+  }
+}
+
+// Ringkasan status booking milik pemohon, dipanggil berkala dari PemohonApp.html untuk notifikasi
+function cekStatusPemohon(sid) {
+  try {
+    var u = sesiPemohon_(sid);   // sekaligus membatalkan otomatis booking yang lewat jadwal
+    if (!u) return { status: 'error', message: 'Sesi berakhir.' };
+    var bk = bukaSheet_('BOOKING', KOLOM_BOOKING);
+    var daftar = [];
+    bk.data.forEach(function (r) {
+      if (teks_(r[bk.h.ID_PEMOHON]) !== u.id) return;
+      var brk = waktuBagian_(r[bk.h.WAKTU_BERANGKAT]), tiba = waktuBagian_(r[bk.h.WAKTU_TIBA_ESTIMASI]);
+      daftar.push({
+        id: teks_(r[bk.h.ID_BOOKING]),
+        tanggal: brk.tgl,
+        jamBerangkat: brk.jam,
+        jamTiba: tiba.jam,
+        tujuan: teks_(r[bk.h.TUJUAN]),
+        status: teks_(r[bk.h.STATUS]) || STATUS_BARU,
+        alasanTolak: teks_(r[bk.h.ALASAN_TOLAK]),
+        alasanBatal: teks_(r[bk.h.ALASAN_BATAL])
+      });
+    });
+    return { status: 'success', booking: daftar };
+  } catch (err) {
+    return { status: 'error', message: err.message };
   }
 }
