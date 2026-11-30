@@ -12,6 +12,9 @@
   const IKON = { tugas: 'list', sim: 'idcard', peringatan: 'alert', batal: 'ban', rating: 'star', pengingat: 'clock' };
   const JEDA = 60000;
   const sudahToast = {};
+  const bacaLokal = {};      // id yang sudah ditandai dibaca di layar ini: selalu menang atas respons server yang basi
+  let tertunda = {};         // id yang belum terkonfirmasi tersimpan di server (dikirim ulang sampai berhasil)
+  let sedangSimpan = false;
   let data = null, galat = false, tmr = null, berhenti = false, sedangMuat = false, sudahPernah = false;
 
   function belum() { return data ? data.daftar.filter(n => !n.dibaca).length : 0; }
@@ -56,6 +59,9 @@
         throw new Error('gagal');
       }
       const sebelum = belum();
+      // Respons bisa berangkat sebelum server selesai menyimpan; status dibaca di layar tidak boleh mundur
+      r.daftar.forEach(n => { if (bacaLokal[n.id]) n.dibaca = true; else if (n.dibaca) bacaLokal[n.id] = true; });
+      r.belumDibaca = r.daftar.filter(n => !n.dibaca).length;
       data = r; galat = false;
       gambarLencana();
       if (!panel.hidden) gambarPanel();
@@ -66,7 +72,7 @@
     } catch (e) {
       galat = true;
       if (!panel.hidden && !data) gambarPanel();
-    } finally { sedangMuat = false; }
+    } finally { sedangMuat = false; simpan(); }
   }
 
   function buka() {
@@ -84,9 +90,22 @@
   function tandai(ids) {
     if (!data) return;
     const set = ids === 'semua' ? null : ids;
-    data.daftar.forEach(n => { if (!set || set.indexOf(n.id) >= 0) n.dibaca = true; });
+    data.daftar.forEach(n => { if (!set || set.indexOf(n.id) >= 0) { n.dibaca = true; bacaLokal[n.id] = true; tertunda[n.id] = true; } });
     gambarLencana();
-    panggil('driverNotifBaca', ids).catch(() => {});
+    simpan();
+  }
+
+  // Kirim id yang belum tersimpan; bila gagal (kunci sibuk, jaringan) tetap tertunda dan dicoba lagi di muat berikutnya
+  async function simpan() {
+    if (sedangSimpan) return;
+    const ids = Object.keys(tertunda);
+    if (!ids.length) return;
+    sedangSimpan = true;
+    try {
+      const r = await panggil('driverNotifBaca', ids);
+      if (r && r.ok) ids.forEach(i => { delete tertunda[i]; });
+    } catch (e) { /* dicoba lagi nanti */ }
+    finally { sedangSimpan = false; if (Object.keys(tertunda).length && !berhenti) setTimeout(simpan, 4000); }
   }
 
   bel.addEventListener('click', e => { e.stopPropagation(); panel.hidden ? buka() : tutup(); });
