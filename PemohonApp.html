@@ -54,7 +54,7 @@
   /* ===== Popover ===== */
   .pop,.npop{display:none;position:absolute;top:calc(100% + 12px);right:0;background:#fff;border:1px solid var(--line);border-radius:16px;box-shadow:0 14px 36px rgba(17,24,39,.16);z-index:130}
   .pop{width:340px;max-width:92vw;padding:18px}
-  .npop{width:300px;max-width:92vw;padding:8px 0}
+  .npop{width:300px;max-width:92vw;padding:8px 0;max-height:60vh;overflow-y:auto}
   .pop.on,.npop.on{display:block}
   .pph{display:flex;align-items:center;gap:12px}
   .pph .av{width:42px;height:42px;font-size:16px}
@@ -120,6 +120,20 @@
   .loading-text p{font-size:12.5px;color:#64748B;margin:0;text-align:center;animation:pulseText 1.5s ease-in-out infinite}
   /* ===== Spinner tombol logout ===== */
   .btn-spin{display:inline-block;width:15px;height:15px;margin-right:8px;border:2px solid rgba(255,255,255,.45);border-top-color:#fff;border-radius:50%;animation:spinRing .8s linear infinite;vertical-align:-2px}
+
+    /* ===== Overlay saat logout ===== */
+  .pamit{position:fixed;inset:0;z-index:4000;background:rgba(243,245,249,.7);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);display:grid;place-items:center;padding:24px;opacity:0;visibility:hidden;transition:opacity .25s,visibility .25s}
+  .pamit.tampil{opacity:1;visibility:visible}
+  .pamit-kartu{width:min(280px,100%);background:#fff;border:1px solid var(--line);border-radius:18px;padding:26px 22px 22px;text-align:center;box-shadow:0 16px 40px rgba(15,44,89,.16);transform:translateY(8px) scale(.97);transition:transform .25s}
+  .pamit.tampil .pamit-kartu{transform:none}
+  .pamit b{display:block;font-size:16px;margin-top:14px;color:var(--ink)}
+  .pamit small{display:block;margin-top:4px;color:var(--mut);font-size:13px}
+  .pamit-sp{width:36px;height:36px;margin:0 auto;border:3.5px solid var(--bl);border-top-color:var(--b);border-radius:50%;animation:pamit-putar .8s linear infinite}
+  .pamit-ok{width:42px;height:42px;margin:0 auto;border-radius:50%;background:var(--y);color:var(--navy);display:none;place-items:center;font-size:19px;animation:pamit-muncul .4s cubic-bezier(.2,1.4,.4,1)}
+  .pamit.selesai .pamit-sp{display:none}
+  .pamit.selesai .pamit-ok{display:grid}
+  @keyframes pamit-putar{to{transform:rotate(360deg)}}
+  @keyframes pamit-muncul{from{transform:scale(.4);opacity:0}to{transform:scale(1);opacity:1}}
   </style>
 </head>
 <body>
@@ -215,6 +229,16 @@
     </div>
   </div>
 
+  <!-- ===== Overlay logout ===== -->
+  <div class="pamit" id="pamit" role="status" aria-live="polite" aria-hidden="true">
+    <div class="pamit-kartu">
+      <div class="pamit-sp"></div>
+      <div class="pamit-ok"><i class="fas fa-check"></i></div>
+      <b id="pamitJudul">Sedang keluar…</b>
+      <small id="pamitSub">Mengamankan sesi Anda</small>
+    </div>
+  </div>
+
   <!-- ===== Area konten ===== -->
   <main class="main">
     <div id="main-content">
@@ -292,11 +316,19 @@
     }
   </script>
 
-  <!-- ===== JS Sidebar / Header / Profil ===== -->
+  <!-- ===== JS Sidebar / Header / Profil / Notifikasi ===== -->
   <script>
   (function () {
     var $ = function (id) { return document.getElementById(id); };
     var esc = function (s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); };
+
+    // ----- Penyimpanan notifikasi (per pengguna, di browser) -----
+    var ringkasNotif = [];
+    var kLog = function () { return 'bt_log_' + (USER.id || ''); };
+    var kSnap = function () { return 'bt_status_' + (USER.id || ''); };
+    var kBaca = function () { return 'bt_baca_' + (USER.id || ''); };
+    var kRingk = function () { return 'bt_ringk_' + (USER.id || ''); };
+    var WARNA = { Disetujui: '#1E40AF', Ditolak: '#B91C1C', Berjalan: '#0369A1', Selesai: '#166534', Dibatalkan: '#B91C1C' };
 
     function inisial(nama) {
       var k = String(nama || '').trim().split(/\s+/);
@@ -329,6 +361,46 @@
       el.textContent = teks || '';
     }
 
+    // ----- Lonceng: gambar daftar + titik merah -----
+    function bacaLog() {
+      var log = [];
+      try { log = JSON.parse(localStorage.getItem(kLog()) || '[]'); } catch (e) {}
+      var batas = Date.now() - 3 * 86400000;   // disimpan 3 hari
+      return log.filter(function (x) { return x && x.t > batas; });
+    }
+
+    function gambarNotif() {
+      var baca = 0, ringkDilihat = '', log = bacaLog().sort(function (a, b) { return b.t - a.t; });
+      try { baca = Number(localStorage.getItem(kBaca()) || 0); } catch (e) {}
+      try { ringkDilihat = localStorage.getItem(kRingk()) || ''; } catch (e) {}
+      var daftar = log.map(function (x) { return x.s; }).concat(ringkasNotif);
+      var ringkBaru = ringkasNotif.length > 0 && ringkasNotif.join('|') !== ringkDilihat;
+      var logBaru = log.some(function (x) { return x.t > baca; });
+      $('notifDot').classList.toggle('on', ringkBaru || logBaru);
+      $('popNotif').innerHTML = daftar.length
+        ? daftar.map(function (t) { return '<div class="ni"><i class="fas fa-circle-info"></i><span>' + esc(t) + '</span></div>'; }).join('')
+        : '<div class="ni kosong">Tidak ada notifikasi.</div>';
+    }
+
+    // Dipanggil halaman: ringkasan (misalnya "2 perjalanan menunggu penilaian")
+    window.setNotif = function (daftar) { ringkasNotif = daftar || []; gambarNotif(); };
+
+    // Catat satu kejadian ke lonceng
+    window.catatNotif = function (teks) {
+      var log = bacaLog();
+      log.push({ t: Date.now(), s: teks });
+      try { localStorage.setItem(kLog(), JSON.stringify(log.slice(-20))); } catch (e) {}
+      gambarNotif();
+    };
+
+    // Catat ke lonceng + pop up sukses (dipanggil halaman setelah pemohon melakukan sesuatu)
+    window.notifSukses = function (judul, teks) {
+      window.catatNotif(teks);
+      if (window.Swal) {
+        Swal.fire({ icon: 'success', title: judul, text: teks, confirmButtonText: 'Tutup', confirmButtonColor: '#1D6FA5' });
+      } else { toast(teks); }
+    };
+
     // ----- Popover profil & notifikasi -----
     function tutupSemua() {
       ['popProfil', 'popNotif'].forEach(function (id) { $(id).classList.remove('on'); });
@@ -346,7 +418,16 @@
       e.stopPropagation();
       if (toggle('popProfil', 'btnProfil')) { pesan('pfMsg', ''); pesan('pwMsg', ''); }
     });
-    $('btnNotif').addEventListener('click', function (e) { e.stopPropagation(); toggle('popNotif', 'btnNotif'); });
+    $('btnNotif').addEventListener('click', function (e) {
+      e.stopPropagation();
+      if (toggle('popNotif', 'btnNotif')) {   // dibuka: tandai sudah dibaca
+        try {
+          localStorage.setItem(kBaca(), String(Date.now()));
+          localStorage.setItem(kRingk(), ringkasNotif.join('|'));
+        } catch (x) {}
+        gambarNotif();
+      }
+    });
     $('pfTutup').addEventListener('click', tutupSemua);
     document.addEventListener('click', function (e) { if (!e.target.closest('.pw')) tutupSemua(); });
     document.addEventListener('keydown', function (e) {
@@ -363,6 +444,7 @@
           if (r.status === 'success') {
             USER = r.user; isiProfil();
             pesan('pfMsg', r.message, 'ok');
+            window.catatNotif('Profil Anda berhasil diperbarui.');
             if (typeof initSapaBeranda === 'function') initSapaBeranda();
           } else pesan('pfMsg', r.message, 'er');
         })
@@ -382,7 +464,10 @@
         .withSuccessHandler(function (r) {
           btn.disabled = false;
           pesan('pwMsg', r.message, r.status === 'success' ? 'ok' : 'er');
-          if (r.status === 'success') { $('pwLama').value = ''; $('pwBaru').value = ''; $('pwKonf').value = ''; }
+          if (r.status === 'success') {
+            $('pwLama').value = ''; $('pwBaru').value = ''; $('pwKonf').value = '';
+            window.catatNotif('Password Anda berhasil diubah.');
+          }
         })
         .withFailureHandler(function () { btn.disabled = false; pesan('pwMsg', 'Koneksi terputus. Coba lagi.', 'er'); })
         .ubahPassword(SID, lama, baru);
@@ -400,49 +485,123 @@
     $('btnLogout').addEventListener('click', function (e) { e.preventDefault(); $('modalLogout').classList.add('on'); });
     $('logoutBatal').addEventListener('click', function () { $('modalLogout').classList.remove('on'); });
     $('modalLogout').addEventListener('click', function (e) { if (e.target === this) this.classList.remove('on'); });
-    $('logoutYa').addEventListener('click', function () {
-      var tombol = this, batal = $('logoutBatal');
-      tombol.disabled = true;
-      tombol.innerHTML = '<span class="btn-spin"></span>Logout...';
-      batal.style.display = 'none';   // sembunyikan Batal, tombol jadi lebar penuh seperti contohmu
+        $('logoutYa').addEventListener('click', async function () {
+      var pamit = $('pamit'), awal = Date.now();
+      var tunggu = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
 
-      // 1. hapus sesi di browser
+      $('modalLogout').classList.remove('on');
+      tutupSemua(); tutupSidebar();
+      pamit.classList.remove('selesai'); pamit.classList.add('tampil'); pamit.setAttribute('aria-hidden', 'false');
+      $('pamitJudul').textContent = 'Sedang keluar…';
+      $('pamitSub').textContent = 'Mengamankan sesi Anda';
+
       try { sessionStorage.removeItem('sid'); } catch (e) {}
+      clearInterval(window.btPoll);   // hentikan pengecekan notifikasi
 
-      function gagal() {
-        tombol.disabled = false;
-        tombol.textContent = 'Ya, logout';
-        batal.style.display = '';
+      // hapus sesi di server; berhasil atau gagal tetap lanjut keluar
+      try {
+        await new Promise(function (ok, gagal) {
+          google.script.run.withSuccessHandler(ok).withFailureHandler(gagal).logoutUser(SID);
+        });
+      } catch (e) {}
+
+      try { google.script.history.replace(null, { page: 'login' }); } catch (e) {}
+
+      var html;
+      try {
+        html = await new Promise(function (ok, gagal) {
+          google.script.run.withSuccessHandler(ok).withFailureHandler(gagal).bukaLogin();
+        });
+      } catch (e) {
+        pamit.classList.remove('tampil'); pamit.setAttribute('aria-hidden', 'true');
         toast('Gagal keluar. Periksa koneksi lalu coba lagi.');
+        return;
       }
 
-      function keluar() {
-        // 3. ganti alamat di address bar jadi ?page=login
-        try { google.script.history.replace(null, { page: 'login' }); } catch (e) {}
+      await tunggu(Math.max(0, 900 - (Date.now() - awal)));   // minimal tampil agar terasa wajar
+      $('pamitJudul').textContent = 'Berhasil keluar';
+      $('pamitSub').textContent = 'Sampai jumpa lagi';
+      pamit.classList.add('selesai');
+      await tunggu(700);
 
-        // 4. ganti isi halaman dengan login
-        google.script.run
-          .withSuccessHandler(function (html) { document.open(); document.write(html); document.close(); })
-          .withFailureHandler(gagal)
-          .bukaLogin();
-      }
-
-      // 2. hapus sesi di server; berhasil atau gagal tetap lanjut keluar
-      google.script.run.withSuccessHandler(keluar).withFailureHandler(keluar).logoutUser(SID);
+      // halaman login muncul dengan fade-in
+      var fade = '<style>html{animation:pamit-masuk .45s ease-out}@keyframes pamit-masuk{from{opacity:0}to{opacity:1}}</style>';
+      if (typeof html === 'string' && /<body[^>]*>/i.test(html)) html = html.replace(/<body[^>]*>/i, function (m) { return m + fade; });
+      document.open(); document.write(html); document.close();
     });
 
-    // ----- Dipanggil halaman: badge menu & isi notifikasi -----
+    // ----- Dipanggil halaman: badge menu -----
     window.setBadgeDinilai = function (n) {
       var b = $('badgeDinilai');
       b.textContent = n > 99 ? '99+' : n;
       b.classList.toggle('on', n > 0);
     };
-    window.setNotif = function (daftar) {
-      $('notifDot').classList.toggle('on', daftar.length > 0);
-      $('popNotif').innerHTML = daftar.length
-        ? daftar.map(function (t) { return '<div class="ni"><i class="fas fa-circle-info"></i><span>' + esc(t) + '</span></div>'; }).join('')
-        : '<div class="ni kosong">Tidak ada notifikasi.</div>';
-    };
+
+    // ----- Pengecekan perubahan status booking (jalan di SEMUA halaman) -----
+    function tglID(t) {
+      var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(t || '');
+      return m ? new Date(+m[1], +m[2] - 1, +m[3]).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }) : (t || '-');
+    }
+    function otomatis(b) {
+      return b.status === 'Dibatalkan' && String(b.alasanBatal || '').indexOf('Dibatalkan otomatis oleh sistem:') === 0;
+    }
+    function ketUbah(b) {
+      if (b.status === 'Disetujui') return 'Mobil dan driver sudah ditentukan.';
+      if (b.status === 'Ditolak') return b.alasanTolak || 'Pengajuan ditolak admin.';
+      if (b.status === 'Berjalan') return 'Perjalanan sedang berlangsung.';
+      if (b.status === 'Selesai') return 'Silakan beri penilaian.';
+      return String(b.alasanBatal || '').replace(/^Dibatalkan otomatis oleh sistem:\s*/, '');
+    }
+
+    function prosesPerubahan(r) {
+      if (!r || r.status !== 'success') return;
+      var lama = null, baru = {};
+      try { lama = JSON.parse(localStorage.getItem(kSnap()) || 'null'); } catch (e) {}
+      r.booking.forEach(function (b) { baru[b.id] = b.status; });
+      try { localStorage.setItem(kSnap(), JSON.stringify(baru)); } catch (e) {}
+      if (!lama) return;   // pertama kali: hanya mencatat kondisi awal, tanpa pop up
+
+      var berubah = r.booking.filter(function (b) {
+        if (lama[b.id] === undefined || lama[b.id] === b.status) return false;
+        return b.status !== 'Dibatalkan' || otomatis(b);   // batal oleh pemohon sendiri tidak perlu diberi tahu
+      });
+      if (!berubah.length) return;
+
+      berubah.forEach(function (b) {
+        window.catatNotif('Booking "' + b.tujuan + '" (' + tglID(b.tanggal) + '): ' +
+          (otomatis(b) ? 'dibatalkan otomatis oleh sistem' : b.status.toLowerCase()) + '. ' + ketUbah(b));
+      });
+
+      if (window.Swal && !Swal.isVisible()) {
+        Swal.fire({
+          icon: berubah.some(otomatis) ? 'warning' : 'info',
+          title: berubah.length === 1 ? 'Status booking diperbarui' : berubah.length + ' booking diperbarui',
+          html: '<div style="text-align:left;font-size:13px;line-height:1.5">' + berubah.map(function (b) {
+            return '<div style="padding:10px 0;border-bottom:1px solid #eee"><b>' + esc(b.tujuan) + '</b><br>' +
+              esc(tglID(b.tanggal)) + ' &bull; ' + esc(b.jamBerangkat || '') + (b.jamTiba ? ' - ' + esc(b.jamTiba) : '') + ' WIB<br>' +
+              '<span style="font-weight:700;color:' + (WARNA[b.status] || '#334155') + '">' + esc(otomatis(b) ? 'Dibatalkan sistem' : b.status) + '</span> ' +
+              '<span style="color:#6B7280">' + esc(ketUbah(b)) + '</span></div>';
+          }).join('') + '</div>',
+          confirmButtonText: 'Mengerti',
+          confirmButtonColor: '#1D6FA5'
+        });
+      }
+
+      // segarkan halaman yang sedang dibuka supaya datanya ikut berubah
+      if (document.getElementById('bpTabel') && typeof bpMuat === 'function') bpMuat();
+      if (document.getElementById('rrBody') && typeof rrMuat === 'function') rrMuat();
+    }
+
+    function cekPerubahan() {
+      if (!$('notifDot')) { clearInterval(window.btPoll); return; }   // sudah logout: berhenti
+      google.script.run.withSuccessHandler(prosesPerubahan).cekStatusPemohon(SID);
+    }
+
+    // tampilkan lonceng dari riwayat tersimpan, lalu cek sekarang, tiap 2 menit, dan saat tab dibuka lagi
+    gambarNotif();
+    cekPerubahan();
+    window.btPoll = setInterval(cekPerubahan, 120000);
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) cekPerubahan(); });
   })();
   </script>
 

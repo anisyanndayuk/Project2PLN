@@ -1,8 +1,8 @@
 <script>
 // ==========================================
-// Profil & Pengaturan: data akun driver, ubah No. HP, ubah password.
-// Server: driverProfil, driverUbahNoHp, driverUbahPassword (DriverProfilServer.gs). Cache 'profil' (2 menit).
-// Nama, username, email, jenis driver, status, dan SIM dikelola admin, jadi hanya tampil.
+// Profil & Pengaturan: data akun driver; ubah nama, email (verifikasi kode), No. HP, masa berlaku SIM, dan password.
+// Server: driverProfil, driverUbahNoHp, driverUbahNama, driverMintaKodeEmail, driverVerifikasiEmail, driverUbahSim, driverUbahPassword
+// (DriverProfilServer.gs). Cache 'profil' (2 menit). Username, ID, jenis driver, dan status dikelola admin, jadi hanya tampil.
 // ==========================================
 (function () {
   const R = $('#h-profil'), q = s => $(s, R);
@@ -33,8 +33,8 @@
   }
 
   const baris = (ik, warna, label, isi, aksi) =>
-    '<div class="pf-baris"><span class="pf-ik ' + warna + '">' + ikon(ik) + '</span><div><small>' + label + '</small><b' + (aksi ? ' id="pf-nohp"' : '') + '>' + isi + '</b></div>' +
-    (aksi ? '<button type="button" class="pf-ubah" data-aksi="nohp">' + ikon('pen') + 'Ubah</button>' : '<span></span>') + '</div>';
+    '<div class="pf-baris"><span class="pf-ik ' + warna + '">' + ikon(ik) + '</span><div><small>' + label + '</small><b' + (aksi === 'nohp' ? ' id="pf-nohp"' : '') + '>' + isi + '</b></div>' +
+    (aksi ? '<button type="button" class="pf-ubah" data-aksi="' + aksi + '" aria-label="Ubah ' + label + '">' + ikon('pen') + 'Ubah</button>' : '<span></span>') + '</div>';
 
   const campur = (id, label, auto, ekstra) =>
     '<div class="pf-f" id="pf-f-' + id + '"><label for="pf-' + id + '">' + label + '</label>' +
@@ -55,16 +55,18 @@
 
       '<div class="pf-grid"><div class="pf-kolom">' +
         '<section class="pf-kartu"><div class="pf-judul"><span class="pf-ik biru">' + ikon('user') + '</span><div><h3>Informasi akun</h3><small>Data yang dipakai untuk masuk dan dihubungi</small></div></div>' +
-          baris('user', 'biru', 'Username', esc(p.username || '-')) +
-          baris('mail', 'hijau', 'Email', esc(p.email || '-')) +
+          baris('user', 'biru', 'Nama', esc(p.nama || '-'), 'nama') +
+          baris('idcard', 'abu', 'Username', esc(p.username || '-')) +
+          baris('mail', 'hijau', 'Email', esc(p.email || '-'), 'email') +
+          baris('phone', 'kuning', 'No. HP', esc(p.noHp || 'Belum diisi'), 'nohp') +
           baris('idcard', 'ungu', 'ID Pengguna', esc(p.id)) +
-          baris('phone', 'kuning', 'No. HP', esc(p.noHp || 'Belum diisi'), true) +
-          '<div class="pf-catatan">' + ikon('shield') + '<span>Nama, username, dan email dikelola admin. Hubungi admin bila ada yang perlu diperbaiki.</span></div></section>' +
+          '<div class="pf-catatan">' + ikon('shield') + '<span>Username dan ID dikelola admin. Perubahan nama, email, dan masa berlaku SIM dicatat demi keamanan akun.</span></div></section>' +
 
-        '<section class="pf-kartu"><div class="pf-judul"><span class="pf-ik kuning">' + ikon('car') + '</span><div><h3>SIM &amp; status penugasan</h3><small>Dicek admin sebelum penugasan</small></div></div>' +
+        '<section class="pf-kartu"><div class="pf-judul"><span class="pf-ik kuning">' + ikon('car') + '</span><div><h3>SIM &amp; status penugasan</h3><small>Perbarui bila SIM Anda diperpanjang</small></div></div>' +
           (d ? '<div class="pf-sim"><div class="pf-sim-atas"><span>SURAT IZIN MENGEMUDI</span>' + ikon('bolt') + '</div>' +
                '<small>Berlaku sampai</small><div class="tgl">' + (d.simBerlaku ? esc(tglPanjang(d.simBerlaku)) : 'Belum tercatat') + '</div>' +
                '<div class="pf-sim-bawah"><span class="nama">' + esc(p.nama) + '</span><span class="pf-badge ' + kls + '">' + esc(teksSim) + '</span></div>' + sisaBar(d) + '</div>'
+               + '<div style="margin-top:12px;text-align:right"><button type="button" class="pf-ubah" data-aksi="sim">' + ikon('pen') + 'Perbarui masa berlaku</button></div>'
              : '<div class="pf-kosong" style="padding:22px"><b>Belum terdaftar sebagai driver</b>Hubungi admin untuk mendaftarkan data driver Anda.</div>') +
           (infoTeks ? '<div class="pf-info ' + (pg.bisa ? '' : 'galat') + '">' + ikon(pg.bisa ? 'clock' : 'flag') + '<span>' + esc(infoTeks) + '</span></div>' : '') + '</section>' +
       '</div>' +
@@ -154,6 +156,149 @@
     tb.disabled = false; tb.textContent = 'Simpan';
   }
 
+  // ---------- Pembantu modal ----------
+  const fm = (id, label, tipe, atr, petunjuk) =>
+    '<div class="pf-f" id="pf-f-' + id + '" style="margin-top:14px"><label for="pf-' + id + '">' + label + '</label>' +
+    '<div class="pf-input"><input type="' + tipe + '" id="pf-' + id + '" ' + atr + ' style="padding:13px 14px"></div>' +
+    (petunjuk ? '<div class="pf-petunjuk">' + petunjuk + '</div>' : '') + '<div class="pf-galat" id="pf-g-' + id + '"></div></div>';
+  const mGalat = (id, pesan) => { const f = $('#pf-f-' + id); if (!f) return; f.classList.toggle('salah', !!pesan); $('#pf-g-' + id).textContent = pesan || ''; };
+  const mUmum = pesan => { const u = $('#pf-m-umum'); if (u) { u.textContent = pesan || ''; u.classList.toggle('tampil', !!pesan); } };
+  const mUmumEl = '<div class="pf-umum" id="pf-m-umum" role="alert" style="margin-top:12px"></div>';
+  const mSibuk = (id, sibuk, teks) => { const b = $('#' + id); if (b) { b.disabled = sibuk; if (teks) b.textContent = teks; } };
+  const enter = (id, fn) => { const i = $('#' + id); if (i) i.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); fn(); } }); };
+  const fokus = id => setTimeout(() => { const i = $('#' + id); if (i) { i.focus(); if (i.select && i.type === 'text') i.select(); } }, 60);
+  function simpanLokal() { if (App.cache.profil) App.cache.profil.data = data; }
+  function basiKan(...k) { k.forEach(x => delete App.cache[x]); }
+  // Ambil ulang profil tanpa spinner (dipakai setelah SIM berubah karena status penugasan ikut berubah)
+  async function segarkan() {
+    try { const d = await panggil('driverProfil'); if (d && d.ok) { App.cache.profil = { data: d, t: Date.now() }; data = d; render(); } } catch (e) {}
+  }
+
+  // ---------- Ubah nama ----------
+  function ubahNama() {
+    Modal.buka('Ubah Nama', '', fm('nm', 'Nama lengkap', 'text', 'maxlength="60" autocomplete="name" value="' + esc(data.profil.nama || '') + '"', 'Gunakan nama sesuai data kepegawaian. Nama baru tampil di riwayat dan pada pemohon.') +
+      fm('nmpw', 'Password saat ini', 'password', 'autocomplete="current-password" placeholder="••••••••"', 'Diminta untuk memastikan ini benar Anda.') + mUmumEl, [
+      { teks: 'Batal', klik: Modal.tutup },
+      { teks: 'Simpan', kelas: 'utama', id: 'pf-simpan-nama', klik: simpanNama }
+    ]);
+    fokus('pf-nm'); enter('pf-nm', simpanNama); enter('pf-nmpw', simpanNama);
+  }
+  async function simpanNama() {
+    const nama = ($('#pf-nm').value || '').trim().replace(/\s+/g, ' '), pw = $('#pf-nmpw').value;
+    mGalat('nm', ''); mGalat('nmpw', ''); mUmum('');
+    if (nama.length < 2) return mGalat('nm', 'Nama minimal 2 karakter.');
+    if (nama === data.profil.nama) return mGalat('nm', 'Nama tidak berubah.');
+    if (!pw) return mGalat('nmpw', 'Password wajib diisi.');
+    mSibuk('pf-simpan-nama', true, 'Menyimpan...');
+    try {
+      const r = await panggil('driverUbahNama', nama, pw);
+      if (r && r.ok) {
+        data.profil.nama = r.nama; simpanLokal(); basiKan('beranda', 'tugas');
+        const u = $('#u-nama'); if (u) u.textContent = r.nama;
+        const av = $('#u-avatar'); if (av) av.textContent = r.nama.charAt(0).toUpperCase();
+        const am = $('#am-nama'); if (am) am.textContent = r.nama;
+        Modal.tutup(); render(); toast('Nama diperbarui.'); return;
+      }
+      if (r && r.kolom === 'password') mGalat('nmpw', r.pesan); else if (r && /Nama/.test(r.pesan || '')) mGalat('nm', r.pesan); else mUmum((r && r.pesan) || 'Nama gagal disimpan.');
+    } catch (err) { mUmum((err && err.message) || 'Tidak dapat terhubung ke server.'); }
+    mSibuk('pf-simpan-nama', false, 'Simpan');
+  }
+
+  // ---------- Ubah email: langkah 1 isi email + password, langkah 2 masukkan kode dari email baru ----------
+  let tmrKode = null, pwEmail = '', emailTujuan = '';
+  function hentikanKode() { clearInterval(tmrKode); tmrKode = null; }
+  function ubahEmail() {
+    hentikanKode(); pwEmail = '';
+    Modal.buka('Ubah Email', 'Langkah 1 dari 2', fm('em', 'Email baru', 'email', 'inputmode="email" autocomplete="email" maxlength="100" placeholder="nama@contoh.com"', 'Kode verifikasi 6 angka akan dikirim ke email baru ini. Email baru dipakai untuk masuk setelah diverifikasi.') +
+      fm('empw', 'Password saat ini', 'password', 'autocomplete="current-password" placeholder="••••••••"') + mUmumEl, [
+      { teks: 'Batal', klik: () => { hentikanKode(); Modal.tutup(); } },
+      { teks: 'Kirim kode', kelas: 'utama', id: 'pf-kirim-kode', klik: kirimKode }
+    ]);
+    fokus('pf-em'); enter('pf-em', kirimKode); enter('pf-empw', kirimKode);
+  }
+  async function kirimKode(ulang) {
+    let email, pw;
+    if (ulang === true) { email = emailTujuan; pw = pwEmail; }
+    else {
+      email = ($('#pf-em').value || '').trim().toLowerCase(); pw = $('#pf-empw').value;
+      mGalat('em', ''); mGalat('empw', ''); mUmum('');
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return mGalat('em', 'Format email tidak valid.');
+      if (!pw) return mGalat('empw', 'Password wajib diisi.');
+    }
+    const idTb = ulang === true ? 'pf-ulang-kode' : 'pf-kirim-kode', teksAsal = ulang === true ? 'Kirim ulang' : 'Kirim kode';
+    mSibuk(idTb, true, 'Mengirim...');
+    try {
+      const r = await panggil('driverMintaKodeEmail', email, pw);
+      if (r && r.ok) { emailTujuan = r.email; pwEmail = pw; langkahKode(r); if (ulang === true) toast('Kode baru dikirim.'); return; }
+      if (ulang === true) { toast((r && r.pesan) || 'Kode gagal dikirim.'); if (r && r.tunggu) mulaiHitung(r.tunggu); else mSibuk(idTb, false, teksAsal); return; }
+      if (r && r.kolom === 'password') mGalat('empw', r.pesan); else if (r && r.kolom === 'email') mGalat('em', r.pesan); else mUmum((r && r.pesan) || 'Kode gagal dikirim.');
+    } catch (err) { mUmum((err && err.message) || 'Tidak dapat terhubung ke server.'); }
+    mSibuk(idTb, false, teksAsal);
+  }
+  function mulaiHitung(detik) {
+    hentikanKode(); let sisa = detik;
+    const tampil = () => {
+      const b = $('#pf-ulang-kode');
+      if (!b || !$('#pf-kode')) { hentikanKode(); pwEmail = ''; return; }          // modal sudah ditutup / pindah langkah
+      if (sisa <= 0) { hentikanKode(); b.disabled = false; b.textContent = 'Kirim ulang'; return; }
+      b.disabled = true; b.textContent = 'Kirim ulang (' + sisa + ')'; sisa--;
+    };
+    tampil(); tmrKode = setInterval(tampil, 1000);
+  }
+  function langkahKode(r) {
+    Modal.buka('Verifikasi Email', 'Langkah 2 dari 2', '<p class="pf-petunjuk" style="margin:0;font-size:13px">Kode 6 angka dikirim ke <b>' + esc(r.email) + '</b>. Cek kotak masuk, juga folder spam. Berlaku ' + (r.menit || 10) + ' menit.</p>' +
+      fm('kode', 'Kode verifikasi', 'text', 'inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="••••••"') + mUmumEl, [
+      { teks: 'Ganti email', klik: ubahEmail },
+      { teks: 'Kirim ulang', id: 'pf-ulang-kode', nonaktif: true, klik: () => kirimKode(true) },
+      { teks: 'Verifikasi', kelas: 'utama', id: 'pf-verif', klik: verifikasiEmail }
+    ]);
+    const i = $('#pf-kode'); if (i) { i.style.cssText = 'padding:13px 14px;letter-spacing:8px;font-size:20px;font-weight:700;text-align:center'; i.addEventListener('input', () => { i.value = i.value.replace(/\D/g, '').slice(0, 6); }); }
+    fokus('pf-kode'); enter('pf-kode', verifikasiEmail); mulaiHitung(r.jeda || 60);
+  }
+  async function verifikasiEmail() {
+    const kode = ($('#pf-kode').value || '').trim(); mGalat('kode', ''); mUmum('');
+    if (!/^\d{6}$/.test(kode)) return mGalat('kode', 'Masukkan 6 angka kode dari email.');
+    mSibuk('pf-verif', true, 'Memeriksa...');
+    try {
+      const r = await panggil('driverVerifikasiEmail', kode);
+      if (r && r.ok) {
+        hentikanKode(); pwEmail = ''; data.profil.email = r.email; simpanLokal();
+        Modal.tutup(); render(); toast('Email diperbarui. Gunakan email baru saat masuk.'); return;
+      }
+      mGalat('kode', (r && r.pesan) || 'Kode gagal diverifikasi.');
+      if (r && r.kedaluwarsa) { const b = $('#pf-ulang-kode'); if (b && !tmrKode) { b.disabled = false; b.textContent = 'Kirim ulang'; } }
+    } catch (err) { mUmum((err && err.message) || 'Tidak dapat terhubung ke server.'); }
+    mSibuk('pf-verif', false, 'Verifikasi');
+  }
+
+  // ---------- Ubah masa berlaku SIM ----------
+  function ubahSim() {
+    const d = data.driver, hari = new Date(), iso = x => x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0');
+    const min = new Date(hari.getTime() - 366 * 864e5), max = new Date(hari.getTime() + 366 * 6 * 864e5);
+    Modal.buka('Perbarui Masa Berlaku SIM', '', fm('sim', 'Berlaku sampai', 'date', 'min="' + iso(min) + '" max="' + iso(max) + '" value="' + esc(d.simBerlaku || '') + '"',
+      'Isi sesuai tanggal yang tertera di SIM Anda. Perubahan langsung berlaku dan tercatat; SIM yang sudah habis tidak bisa ditugaskan.') + mUmumEl, [
+      { teks: 'Batal', klik: Modal.tutup },
+      { teks: 'Simpan', kelas: 'utama', id: 'pf-simpan-sim', klik: simpanSim }
+    ]);
+    fokus('pf-sim'); enter('pf-sim', simpanSim);
+  }
+  async function simpanSim() {
+    const tgl = $('#pf-sim').value; mGalat('sim', ''); mUmum('');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(tgl)) return mGalat('sim', 'Pilih tanggal masa berlaku SIM.');
+    if (data.driver && tgl === data.driver.simBerlaku) return mGalat('sim', 'Tanggal tidak berubah.');
+    mSibuk('pf-simpan-sim', true, 'Menyimpan...');
+    try {
+      const r = await panggil('driverUbahSim', tgl);
+      if (r && r.ok) {
+        basiKan('beranda', 'tugas', 'profil'); Modal.tutup(); toast('Masa berlaku SIM diperbarui.');
+        if (data.driver) { data.driver.simBerlaku = r.simBerlaku; data.driver.simSisaHari = r.simSisaHari; render(); }
+        segarkan(); return;
+      }
+      mGalat('sim', (r && r.pesan) || 'Masa berlaku SIM gagal disimpan.');
+    } catch (err) { mUmum((err && err.message) || 'Tidak dapat terhubung ke server.'); }
+    mSibuk('pf-simpan-sim', false, 'Simpan');
+  }
+
   // ---------- Muat data ----------
   function galat(pesan, kode) {
     if (data) { toast(pesan || 'Gagal memuat profil.'); return; }
@@ -182,7 +327,8 @@
         const t = tampil ? 'Sembunyikan password' : 'Tampilkan password'; m.setAttribute('aria-label', t); m.title = t;
         return;
       }
-      if (e.target.closest('[data-aksi="nohp"]') && data && typeof Modal !== 'undefined') ubahNoHp();
+      const a = e.target.closest('[data-aksi]');
+      if (a && data && typeof Modal !== 'undefined') ({ nohp: ubahNoHp, nama: ubahNama, email: ubahEmail, sim: ubahSim })[a.dataset.aksi]?.();
     });
   }
 

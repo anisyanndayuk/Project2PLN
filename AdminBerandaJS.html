@@ -97,7 +97,6 @@ function galat(pesan, kode) {
   tab[1].firstChild.textContent = 'Hari Ini (' + hariIni + ')';
   tab[2].firstChild.textContent = 'Mendesak (' + mendesak + ')';
   tab[2].querySelector('.titik').hidden = !mendesak;
-  tab.forEach(t => t.classList.toggle('aktif', t.dataset.f === filterAktif));
 
     const list = tabel.filter(p => filterAktif === 'hariini' ? p.hariIni : filterAktif === 'mendesak' ? p.mendesak : true);
     q('#t-body').innerHTML = list.length ? list.map(p => {
@@ -337,6 +336,7 @@ function galat(pesan, kode) {
           '<div class="da-kv"><span>Speedometer Awal:</span><b>' + esc(km(j.kmAwal)) + (j.kmAwal ? ikon('check') : '') + '</b></div></div></div></div>'
       ).join('') : '<div class="da-kosong">Tidak ada kendaraan yang sedang berjalan.</div>';
       const foot = '<span class="da-fnote">' + ikon('refresh') + 'Data diperbarui setiap pop-up dibuka</span>' +
+        '<button class="btn utama kecil" data-aksi="peta">' + ikon('map') + 'Buka Monitoring Peta</button>' +
         '<button class="btn sekunder kecil" data-aksi="tutup">Tutup</button>';
       popup(shell({ ikon: c.ikon, warna: c.warna, judul: c.judul, badge: list.length + ' Kendaraan di Lapangan', sub: c.sub, tab: 'Mobil Sedang Jalan (' + list.length + ')', tabIkon: 'car', body: kartu, foot: foot }));
     } catch (e) { gagalMuat(e); }
