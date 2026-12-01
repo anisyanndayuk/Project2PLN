@@ -1,7 +1,7 @@
 <script>
 (function () {
   const R = $('#h-rekap'), q = s => $(s, R);
-  let data = null, bulan = '', status = '', bagian = '', cari = '', hal = 1, baris = 5, tampilNow = [];
+  let data = null, bulan = 'semua', status = '', bagian = '', cari = '', hal = 1, baris = 5, tampilNow = [];
 
   const CHIP = [['', 'Semua'], ['selesai', 'Selesai'], ['ditolak', 'Ditolak'], ['dibatalkan', 'Dibatalkan']];
   const WARNA = { selesai: 'ok', ditolak: 'merah', dibatalkan: 'abu' };
@@ -64,7 +64,9 @@
       '<td class="rk-teks"><b>' + esc(x.tujuan || '-') + '</b>' + (x.keperluan ? '<small>' + esc(x.keperluan) + '</small>' : '') + '</td>' +
       '<td>' + (x.mobil || x.plat ? '<b>' + esc(x.mobil || '-') + '</b><small><span class="plat">' + esc(x.plat || '-') + '</span></small>' : '<span class="rk-abu">-</span>') + '</td>' +
       '<td>' + (x.driver ? esc(x.driver) : '<span class="rk-abu">-</span>') + '</td>' +
-      '<td><span class="rk-pill ' + (WARNA[x.kode] || 'abu') + '">' + esc(x.status) + '</span></td>' +
+      '<td><span class="rk-pill ' + (WARNA[x.kode] || 'abu') + '">' + esc(x.status) + '</span>' +
+      (x.alasan ? '<small class="rk-teks">' + (x.otomatis ? 'Otomatis oleh sistem: ' : '') + esc(x.alasan) + '</small>' : '') +
+      (x.telat ? '<small style="color:#B42318;font-weight:700">Terlambat ' + (x.telat >= 60 ? Math.floor(x.telat / 60) + ' jam ' : '') + (x.telat % 60) + ' menit</small>' : '') + '</td>' +
       '<td>' + rating + '</td></tr>';
   }
 
@@ -94,19 +96,116 @@
     q('#rk-pager').innerHTML = p;
   }
 
-  // ---------------- Ekspor CSV (sesuai filter yang sedang tampil) ----------------
-  function ekspor() {
-    if (!tampilNow.length) { toast('Tidak ada data untuk diekspor.'); return; }
-    const kolom = ['Kode Booking', 'Tanggal', 'Jam', 'Pemohon', 'Bagian', 'Tujuan', 'Keperluan', 'Mobil', 'Nopol', 'Driver', 'Status', 'Jarak (KM)', 'Rating', 'Ulasan'];
-    const sel = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
-    const baris = tampilNow.map(x => [x.id, x.tanggal, x.jam, x.nama, x.bagian, x.tujuan, x.keperluan, x.mobil, x.plat, x.driver, x.status,
-      x.km === null ? '' : x.km, x.rating === null ? '' : x.rating, x.ulasan].map(sel).join(','));
-    const blob = new Blob(['\ufeff' + [kolom.map(sel).join(',')].concat(baris).join('\r\n')], { type: 'text/csv;charset=utf-8' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = 'riwayat-booking-' + (bulan || 'semua') + '.csv';
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  // ---------------- Unduh Excel (sesuai filter yang sedang tampil) ----------------
+  const PUSTAKA = 'https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js';
+  function muatPustaka() {
+    if (window.ExcelJS) return Promise.resolve();
+    return new Promise((ok, gagal) => {
+      const s = document.createElement('script');
+      s.src = PUSTAKA;
+      s.onload = () => ok();
+      s.onerror = () => { s.remove(); gagal(new Error('Pustaka Excel gagal dimuat. Periksa koneksi internet.')); };
+      document.head.appendChild(s);
+    });
+  }
+
+  function susunLaporan(list) {
+    const wb = new window.ExcelJS.Workbook();
+    const ws = wb.addWorksheet('Riwayat Booking', {
+      pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0,
+                   margins: { left: 0.3, right: 0.3, top: 0.4, bottom: 0.5, header: 0.2, footer: 0.2 } },
+      headerFooter: { oddFooter: '&RHalaman &P dari &N' }
+    });
+    const KOLOM = [['No', 5], ['Kode Booking', 14], ['Tanggal', 13], ['Jam', 20], ['Pemohon', 20], ['Bagian', 18], ['Tujuan', 24], ['Keperluan', 28],
+                   ['Mobil', 16], ['Nopol', 13], ['Driver', 18], ['Status', 13], ['Terlambat (menit)', 12], ['Jarak (KM)', 12], ['Rating', 9], ['Ulasan', 34], ['Alasan Tolak / Batal', 34]];
+    ws.columns = KOLOM.map(k => ({ width: k[1] }));
+    const akhir = ws.getColumn(KOLOM.length).letter;
+    const isiWarna = argb => ({ type: 'pattern', pattern: 'solid', fgColor: { argb: argb } });
+    const garis = { style: 'thin', color: { argb: 'FFD0D7E2' } };
+    const bingkai = { top: garis, left: garis, bottom: garis, right: garis };
+
+    const judul = (no, teks, font) => {
+      ws.mergeCells('A' + no + ':' + akhir + no);
+      const c = ws.getCell('A' + no);
+      c.value = teks; c.font = font; c.alignment = { horizontal: 'center', vertical: 'middle' };
+    };
+    const pilihan = q('#rk-bulan').selectedOptions[0];
+    judul(1, 'LAPORAN PEMINJAMAN KENDARAAN DINAS', { size: 16, bold: true, color: { argb: 'FF0B3D5C' } });
+    judul(2, 'PT PLN (Persero) UP3 Malang', { size: 12, bold: true });
+    judul(3, 'Periode: ' + (pilihan ? pilihan.text : 'Semua Periode') + '   |   Bagian: ' + (bagian || 'Semua') +
+      (status ? '   |   Status: ' + CHIP.filter(c => c[0] === status)[0][1] : '') + (cari.trim() ? '   |   Pencarian: ' + cari.trim() : ''), { size: 10 });
+    judul(4, 'Dicetak: ' + new Date().toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', dateStyle: 'long', timeStyle: 'short' }) + ' WIB', { size: 9, italic: true, color: { argb: 'FF64748B' } });
+    ws.getRow(1).height = 24;
+
+    // ringkasan dihitung dari baris yang diekspor
+    const n = k => list.filter(x => x.kode === k).length;
+    const rating = list.filter(x => x.rating !== null);
+    const totalKm = list.reduce((t, x) => t + (x.km === null ? 0 : Number(x.km)), 0);
+    judul(6, 'Total: ' + list.length + '   |   Selesai: ' + n('selesai') + '   |   Ditolak: ' + n('ditolak') + '   |   Dibatalkan: ' + n('dibatalkan') +
+      '   |   Jarak: ' + totalKm.toLocaleString('id-ID') + ' KM   |   Rata-rata rating: ' + (rating.length ? dec(rating.reduce((t, x) => t + x.rating, 0) / rating.length, 2) : '-'), { bold: true, size: 10 });
+    ws.getCell('A6').fill = isiWarna('FFFFF3B0');
+    ws.getRow(6).height = 20;
+
+    const KEPALA = 8;
+    KOLOM.forEach((k, i) => {
+      const c = ws.getRow(KEPALA).getCell(i + 1);
+      c.value = k[0];
+      c.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+      c.fill = isiWarna('FF0B3D5C');
+      c.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+      c.border = bingkai;
+    });
+    ws.getRow(KEPALA).height = 30;
+
+    const TENGAH = [1, 2, 3, 4, 10, 12, 13, 15];
+    const WARNA_STATUS = { selesai: 'FF1B7F45', ditolak: 'FFB42318', dibatalkan: 'FF64748B' };
+    list.forEach((x, i) => {
+      const r = ws.getRow(KEPALA + 1 + i);
+      r.values = [i + 1, x.id, x.tanggal, x.jam, x.nama, x.bagian || '-', x.tujuan || '-', x.keperluan || '-', x.mobil || '-', x.plat || '-', x.driver || '-',
+        x.status, x.telat ? x.telat : '-', x.km === null ? '-' : Number(x.km), x.rating === null ? '-' : x.rating, x.ulasan || '-',
+        x.alasan ? (x.otomatis ? 'Otomatis oleh sistem: ' : '') + x.alasan : '-'];
+      for (let k = 1; k <= KOLOM.length; k++) {
+        const c = r.getCell(k);
+        c.border = bingkai;
+        c.alignment = { vertical: 'middle', wrapText: true, horizontal: TENGAH.indexOf(k) > -1 ? 'center' : (k === 14 ? 'right' : 'left') };
+        if (i % 2) c.fill = isiWarna('FFF3F6FB');
+      }
+      r.getCell(12).font = { bold: true, color: { argb: WARNA_STATUS[x.kode] || 'FF1F2937' } };
+      r.getCell(14).numFmt = '#,##0';
+    });
+
+    const bawah = KEPALA + list.length;
+    const total = ws.getRow(bawah + 1);
+    ws.mergeCells('A' + (bawah + 1) + ':M' + (bawah + 1));
+    total.getCell(1).value = 'TOTAL JARAK (KM)';
+    total.getCell(1).alignment = { horizontal: 'right' };
+    total.getCell(14).value = { formula: 'SUM(N' + (KEPALA + 1) + ':N' + bawah + ')', result: totalKm };
+    total.getCell(14).numFmt = '#,##0';
+    for (let k = 1; k <= KOLOM.length; k++) {
+      const c = total.getCell(k);
+      c.font = { bold: true }; c.border = bingkai; c.fill = isiWarna('FFE2E8F0');
+    }
+
+    ws.views = [{ state: 'frozen', ySplit: KEPALA }];
+    ws.autoFilter = 'A' + KEPALA + ':' + akhir + bawah;
+    ws.pageSetup.printTitlesRow = KEPALA + ':' + KEPALA;
+    return wb;
+  }
+
+  async function ekspor() {
+    if (!tampilNow.length) { toast('Tidak ada data untuk diunduh.'); return; }
+    const tombol = q('#rk-ekspor');
+    tombol.disabled = true;
+    try {
+      await muatPustaka();
+      const isi = await susunLaporan(tampilNow).xlsx.writeBuffer();
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([isi], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+      a.download = 'Laporan-Booking-Kendaraan-' + (bulan || 'semua') + '.xlsx';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    } catch (e) { toast(e.message || 'Gagal membuat file Excel.'); }
+    finally { tombol.disabled = false; }
   }
 
   // ---------------- Pemasangan ----------------

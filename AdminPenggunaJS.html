@@ -1,3 +1,11 @@
+<style>
+#h-pengguna .pg-pw{position:relative}
+#h-pengguna .pg-pw input{padding-right:48px}
+#h-pengguna .pg-pw input::-ms-reveal{display:none}
+#h-pengguna .pg-mata{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:34px;height:34px;border:0;border-radius:8px;background:none;color:var(--abu);display:grid;place-items:center;cursor:pointer}
+#h-pengguna .pg-mata:hover{background:var(--bg);color:var(--biru)}
+#h-pengguna .pg-mata svg.i{width:18px;height:18px}
+</style>
 <script>
 (function () {
   const R = $('#h-pengguna'), q = s => $(s, R);
@@ -105,7 +113,8 @@
     if (x.peran && x.peran !== '-' && peran.indexOf(x.peran) === -1) peran.push(x.peran);
     form = { ambil: () => ({ id: id || '', nama: v('nama'), username: v('username'), email: v('email'), peran: v('peran'), bagian: v('bagian'),
                              hp: v('hp'), nip: v('nip'), password: v('pw'), aktif: k.aktif ? v('aktif') === '1' : true }) };
-    const pw = '<input id="pg-f-pw" type="password" autocomplete="new-password" placeholder="' + (baru ? 'Minimal 8 karakter' : 'Kosongkan jika tidak diubah') + '">';
+    const pw = '<div class="pg-pw"><input id="pg-f-pw" type="password" autocomplete="new-password" placeholder="' + (baru ? 'Minimal 8 karakter' : 'Kosongkan jika tidak diubah') + '">' +
+      '<button type="button" class="pg-mata" data-aksi="mata" aria-label="Tampilkan password" title="Tampilkan password">' + ikon('eye') + '</button></div>';
     q('#pg-kotak').innerHTML =
       '<div class="pg-mh"><h3>' + (baru ? 'Tambah Pengguna Baru' : 'Edit Pengguna') + '</h3><button class="pg-x" data-aksi="tutup" aria-label="Tutup">' + ikon('close') + '</button></div>' +
       '<div class="pg-mb"><div class="pg-grid">' +
@@ -159,6 +168,17 @@
     catch (e) { a.disabled = false; if (e.kode === 'SESI') galat(e.message, e.kode); else toast(e.message); }
   }
 
+  // Tombol mata: tampilkan / sembunyikan password yang sedang diketik
+  const MATA_TUTUP = '<svg class="i" viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path d="M4 4l16 16"/></svg>';
+  function lihatPw(tombol) {
+    const i = q('#pg-f-pw'), buka = i.type === 'password';
+    i.type = buka ? 'text' : 'password';
+    tombol.innerHTML = buka ? MATA_TUTUP : ikon('eye');
+    tombol.title = buka ? 'Sembunyikan password' : 'Tampilkan password';
+    tombol.setAttribute('aria-label', tombol.title);
+    i.focus();
+  }
+
   // ---------------- Pemasangan ----------------
   const AKSI = {
     ulang: () => muat(),
@@ -167,6 +187,7 @@
     tambah: () => bukaForm(''),
     edit: a => bukaForm(a.dataset.id),
     aktif: ubahAktif,
+    mata: lihatPw,
     tutup: tutup, simpan: simpan
   };
 

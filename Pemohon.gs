@@ -7,8 +7,7 @@
 const KOLOM_BOOKING = ['ID_BOOKING', 'WAKTU_PENGAJUAN', 'ID_PEMOHON', 'BAGIAN', 'WAKTU_BERANGKAT', 'WAKTU_TIBA_ESTIMASI',
   'TUJUAN', 'KEPERLUAN', 'JUMLAH_PENUMPANG', 'STATUS', 'ID_MOBIL', 'ID_DRIVER', 'ID_ADMIN', 'WAKTU_KEPUTUSAN', 'ALASAN_TOLAK', 'ALASAN_BATAL'];
 const KOLOM_MOBIL = ['ID_MOBIL', 'PLAT', 'JENIS', 'KAPASITAS', 'ASAL', 'ID_DRIVER_TETAP', 'STATUS', 'KETERANGAN', 'KM_TERAKHIR'];
-const KOLOM_DRIVER = ['ID_DRIVER', 'ID_PENGGUNA', 'STATUS_DRIVER', 'JENIS_SIM', 'MASA_BERLAKU_SIM', 'PENGALAMAN_TAHUN',
-  'RUTE_DIKUASAI', 'SERTIFIKASI', 'AKTIF'];
+const KOLOM_DRIVER = ['ID_DRIVER', 'ID_PENGGUNA', 'JENIS_DRIVER', 'JENIS_SIM', 'MASA_BERLAKU_SIM', 'STATUS_AKUN'];
 const KOLOM_RATING = ['ID_RATING', 'ID_BOOKING', 'ID_DRIVER', 'ID_PEMOHON', 'TANGGAL', 'NILAI', 'KOMENTAR'];
 const KOLOM_PERJALANAN = ['ID_PERJALANAN', 'ID_BOOKING', 'JARAK_KM', 'DURASI_MENIT'];
 const TZ = 'Asia/Jakarta';
@@ -18,7 +17,7 @@ const STATUS_BISA_BATAL = ['Diajukan'];
 const MAKS_PENUMPANG = 6;
 const MIN_HARI_BOOKING = 2;   // minimal H-2
 const BATAS_TELAT_MENIT = 60;   // dibatalkan otomatis bila belum berangkat lewat 60 menit dari jadwal
-const NOTIF_HARI = 3;           // notifikasi pembatalan tampil 3 hari
+const NOTIF_HARI = 7;           // notifikasi tampil 7 hari
 const ALASAN_OTOMATIS = 'Dibatalkan otomatis oleh sistem:';
 
 // ==========================================
@@ -456,4 +455,70 @@ function cekStatusPemohon(sid) {
   } catch (err) {
     return { status: 'error', message: err.message };
   }
+
+  // ==========================================
+// NOTIFIKASI LONCENG PEMOHON
+// Dihitung dari sheet setiap kali dimuat. Format item: { j: judul, s: isi, w: warna }
+// ==========================================
+var BULAN_ID_ = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+
+function tglIndo_(tgl, jam) {
+  var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(tgl || '');
+  if (!m) return '-';
+  return Number(m[3]) + ' ' + BULAN_ID_[Number(m[2]) - 1] + ' ' + m[1] + (jam ? ' ' + jam : '');
+}
+
+function getNotifikasiPemohon(sid) {
+  try {
+    var u = sesiPemohon_(sid);
+    if (!u) return { status: 'error', message: 'Sesi berakhir.' };
+    var bk = bukaSheet_('BOOKING', KOLOM_BOOKING);
+    var rt = bukaSheet_('RATING', KOLOM_RATING);
+
+    var sudahDinilai = {};
+    rt.data.forEach(function (r) {
+      if (teks_(r[rt.h.ID_PEMOHON]) === u.id) sudahDinilai[teks_(r[rt.h.ID_BOOKING])] = true;
+    });
+
+    var batas = Utilities.formatDate(new Date(Date.now() - NOTIF_HARI * 86400000), TZ, 'yyyy-MM-dd');
+    var daftar = [], menunggu = 0, perluDinilai = 0;
+    var tambah = function (urutan, warna, judul, isi) { daftar.push({ urutan: urutan, w: warna, j: judul, s: isi }); };
+
+    bk.data.forEach(function (r) {
+      if (teks_(r[bk.h.ID_PEMOHON]) !== u.id) return;
+      var id = teks_(r[bk.h.ID_BOOKING]);
+      var st = teks_(r[bk.h.STATUS]) || STATUS_BARU;
+      var alasanBatal = teks_(r[bk.h.ALASAN_BATAL]);
+      var brk = waktuBagian_(r[bk.h.WAKTU_BERANGKAT]);
+
+      if (bisaDinilai_(st, alasanBatal, teks_(r[bk.h.ID_DRIVER])) && !sudahDinilai[id]) perluDinilai++;
+      if (st === 'Diajukan') { menunggu++; return; }
+      if (!brk.tgl || brk.tgl < batas) return;   // hanya 7 hari terakhir
+
+      var isi = teks_(r[bk.h.TUJUAN]) + ', ' + tglIndo_(brk.tgl, brk.jam);
+      if (st === 'Berjalan') {
+        tambah(1, 'biru', 'Berjalan', isi + ' (perjalanan sedang berlangsung)');
+      } else if (st === 'Ditolak') {
+        var at = teks_(r[bk.h.ALASAN_TOLAK]);
+        tambah(3, 'merah', 'Ditolak', isi + (at ? ' (' + at + ')' : ''));
+      } else if (st === 'Disetujui') {
+        tambah(4, 'hijau', 'Disetujui', isi + ' (mobil dan driver sudah ditentukan)');
+      } else if (st === 'Dibatalkan') {
+        var ket = '';
+        if (alasanBatal.indexOf(ALASAN_OTOMATIS) === 0) ket = alasanBatal.substring(ALASAN_OTOMATIS.length).trim();
+        else if (/^dibatalkan admin/i.test(alasanBatal)) ket = 'oleh admin: ' + alasanBatal.replace(/^dibatalkan admin:\s*/i, '');
+        else return;   // dibatalkan sendiri oleh pemohon: tidak perlu diberi tahu
+        tambah(6, 'abu', 'Dibatalkan', isi + (ket ? ' (' + ket + ')' : ''));
+      }
+    });
+
+    if (perluDinilai) tambah(2, 'merah', 'Perlu dinilai', perluDinilai + ' perjalanan menunggu penilaian Anda');
+    if (menunggu) tambah(5, 'kuning', 'Menunggu', menunggu + ' pengajuan menunggu persetujuan admin');
+
+    daftar.sort(function (a, b) { return a.urutan - b.urutan; });
+    return { status: 'success', daftar: daftar };
+  } catch (err) {
+    return { status: 'error', message: err.message };
+  }
+}
 }

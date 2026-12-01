@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>BookTrip PLN</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 512 512%27%3E%3Crect width=%27512%27 height=%27512%27 rx=%27116%27 fill=%27%230B5F8A%27/%3E%3Cpath d=%27M168 396V132H262a64 64 0 010 128H168M168 260H284a68 68 0 010 136H196%27 fill=%27none%27 stroke=%27white%27 stroke-width=%2746%27 stroke-linecap=%27round%27 stroke-linejoin=%27round%27/%3E%3C/svg%3E">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
@@ -74,10 +75,15 @@ h2{font-size:25px;font-weight:800;letter-spacing:-.3px}
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute"><defs>
-  <symbol id="logo" viewBox="0 0 48 48">
-    <rect width="48" height="48" rx="12" fill="#F7E52A"/>
-    <path d="M27 8 17 26h6l-3 12 11-18h-6z" fill="#E5252A"/>
-    <path d="M13 39c2-1.5 4-1.5 6 0s4 1.5 6 0 4-1.5 6 0 4 1.5 4 0M13 43c2-1.5 4-1.5 6 0s4 1.5 6 0 4-1.5 6 0 4 1.5 4 0" stroke="#1AA3D9" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+  <symbol id="logo" viewBox="0 0 512 512">
+    <linearGradient id="bt-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0B5F8A"/><stop offset="1" stop-color="#082F47"/></linearGradient>
+    <linearGradient id="bt-r" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#BFE3F5"/></linearGradient>
+    <clipPath id="bt-k"><rect width="512" height="512" rx="116"/></clipPath>
+    <rect width="512" height="512" rx="116" fill="url(#bt-g)"/>
+    <circle clip-path="url(#bt-k)" cx="420" cy="90" r="170" fill="#FFE600" opacity=".06"/>
+    <path d="M168 396 V132 H262 a64 64 0 0 1 0 128 H168 M168 260 H284 a68 68 0 0 1 0 136 H196" fill="none" stroke="url(#bt-r)" stroke-width="46" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="168" cy="132" r="22" fill="#FFE600"/>
+    <g transform="translate(196 396)"><circle r="46" fill="#FFE600"/><circle r="18" fill="#0A3D5C"/></g>
   </symbol>
 </defs></svg>
 

@@ -134,6 +134,36 @@
   .pamit.selesai .pamit-ok{display:grid}
   @keyframes pamit-putar{to{transform:rotate(360deg)}}
   @keyframes pamit-muncul{from{transform:scale(.4);opacity:0}to{transform:scale(1);opacity:1}}
+
+  /* ===== Sidebar, logo, logout, lonceng: disamakan dengan Admin (kilau menu aktif tetap) ===== */
+  :root{--sb:232px}
+  .brand{padding:0 0 0 2px;margin-bottom:22px}
+  .brand b{font-size:15px;letter-spacing:0;color:var(--ink)}
+  .brand small{font-size:11px;font-weight:400}
+  .nav{gap:4px}
+  .nav-label{display:block;color:var(--mut);font-size:10px;margin:0 10px 6px}
+  .nav-item{padding:11px 12px;gap:10px;color:var(--ink);font-weight:600;transition:background-color .2s,transform .15s,box-shadow .2s}
+  .nav-item:hover:not(.active){background:var(--bg);transform:translateX(3px)}
+  .nav-item.active{background:var(--y);color:var(--ink);font-weight:800;box-shadow:0 3px 10px rgba(233,213,25,.45)}
+  .logout{flex:none;margin-top:12px;justify-content:center;gap:8px;padding:12px;background:#FEE2E2;color:var(--red);font-weight:700}
+  .logout:hover{background:#FECACA;color:var(--red)}
+
+  /* lonceng + badge angka */
+  .bell{width:36px;height:36px;border-radius:10px;background:var(--bg);font-size:16px;color:var(--ink)}
+  .bell:hover{background:#E9EDF5}
+  .bell .dot{top:-5px;right:-5px;width:auto;min-width:18px;height:18px;padding:0 5px;border:0;border-radius:99px;background:var(--red);color:#fff;font-size:10.5px;font-weight:700;line-height:1}
+  .bell .dot.on{display:grid;place-items:center}
+
+  /* panel notifikasi */
+  .npop{width:340px;padding:0;border-radius:14px;box-shadow:0 18px 44px rgba(15,23,42,.2)}
+  .ntf-judul{display:block;padding:12px 16px;border-bottom:1px solid var(--line);font-size:13.5px}
+  .ni{gap:10px;padding:11px 16px;border-bottom:1px solid var(--line)}
+  .ni:last-child{border-bottom:0}
+  .ni i.d{width:9px;height:9px;margin-top:5px;border-radius:50%;flex:none;background:#94A3B8}
+  .ni i.d.biru{background:#2563EB}.ni i.d.kuning{background:#EAB308}.ni i.d.merah{background:var(--red)}.ni i.d.hijau{background:#16A34A}.ni i.d.abu{background:#94A3B8}
+  .ni b{display:block;font-size:12.5px;color:var(--ink)}
+  .ni span{font-size:12.5px;color:#3A4150;overflow-wrap:anywhere}
+  .ni.kosong{padding:28px 16px;border-bottom:0}
   </style>
 </head>
 <body>
@@ -148,17 +178,18 @@
   <!-- ===== Sidebar ===== -->
   <aside class="sb" id="sidebar">
     <div class="brand">
-      <svg viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="12" fill="#F7E52A"/><path d="M27 8 17 26h6l-3 12 11-18h-6z" fill="#E5252A"/><path d="M13 39c2-1.5 4-1.5 6 0s4 1.5 6 0 4-1.5 6 0 4 1.5 4 0M13 43c2-1.5 4-1.5 6 0s4 1.5 6 0 4-1.5 6 0 4 1.5 4 0" stroke="#1AA3D9" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>
+      <svg viewBox="0 0 512 512" role="img" aria-label="BookTrip PLN"><defs><linearGradient id="bt-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0B5F8A"/><stop offset="1" stop-color="#082F47"/></linearGradient><linearGradient id="bt-r" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#BFE3F5"/></linearGradient><clipPath id="bt-k"><rect width="512" height="512" rx="116"/></clipPath></defs><rect width="512" height="512" rx="116" fill="url(#bt-g)"/><circle clip-path="url(#bt-k)" cx="420" cy="90" r="170" fill="#FFE600" opacity=".06"/><path d="M168 396 V132 H262 a64 64 0 0 1 0 128 H168 M168 260 H284 a68 68 0 0 1 0 136 H196" fill="none" stroke="url(#bt-r)" stroke-width="46" stroke-linecap="round" stroke-linejoin="round"/><circle cx="168" cy="132" r="22" fill="#FFE600"/><g transform="translate(196 396)"><circle r="46" fill="#FFE600"/><circle r="18" fill="#0A3D5C"/></g></svg>
       <div><b>BookTrip PLN</b><small>Peminjaman Mobil Dinas</small></div>
     </div>
     <nav class="nav">
+      <small class="nav-label">MENU PEMOHON</small>
       <a class="nav-item active" data-view="PemohonBeranda" href="#"><i class="fas fa-house"></i>Beranda</a>
       <a class="nav-item" data-view="PemohonBuatBooking" href="#"><i class="fas fa-circle-plus"></i>Buat Booking</a>
       <a class="nav-item" data-view="PemohonBookingSaya" href="#"><i class="far fa-calendar"></i>Booking Saya</a>
       <a class="nav-item" data-view="PemohonRiwayat" href="#"><i class="fas fa-clock-rotate-left"></i>Riwayat &amp; Rating<span class="bdg" id="badgeDinilai">0</span></a>
     </nav>
     <div class="sp"></div>
-    <a class="logout" id="btnLogout" href="#"><i class="fas fa-right-from-bracket"></i>Logout</a>
+    <a class="logout" id="btnLogout" href="#"><i class="fas fa-right-from-bracket"></i>Keluar</a>
   </aside>
   <div class="ov" id="overlay"></div>
 
@@ -220,11 +251,11 @@
   <div class="mo" id="modalLogout" role="dialog" aria-modal="true" aria-labelledby="mlJudul">
     <div class="mb">
       <div class="ico">!</div>
-      <h3 id="mlJudul">Konfirmasi logout</h3>
-      <p>Apakah Anda yakin ingin keluar?</p>
+      <h3 id="mlJudul">Keluar dari akun?</h3>
+      <p>Anda perlu masuk lagi untuk membuka Portal Pemohon.</p>
       <div class="row">
         <button type="button" class="c" id="logoutBatal">Batal</button>
-        <button type="button" class="y" id="logoutYa">Ya, logout</button>
+        <button type="button" class="y" id="logoutYa">Keluar</button>
       </div>
     </div>
   </div>
@@ -369,33 +400,59 @@
       return log.filter(function (x) { return x && x.t > batas; });
     }
 
-    function gambarNotif() {
-      var baca = 0, ringkDilihat = '', log = bacaLog().sort(function (a, b) { return b.t - a.t; });
-      try { baca = Number(localStorage.getItem(kBaca()) || 0); } catch (e) {}
-      try { ringkDilihat = localStorage.getItem(kRingk()) || ''; } catch (e) {}
-      var daftar = log.map(function (x) { return x.s; }).concat(ringkasNotif);
-      var ringkBaru = ringkasNotif.length > 0 && ringkasNotif.join('|') !== ringkDilihat;
-      var logBaru = log.some(function (x) { return x.t > baca; });
-      $('notifDot').classList.toggle('on', ringkBaru || logBaru);
-      $('popNotif').innerHTML = daftar.length
-        ? daftar.map(function (t) { return '<div class="ni"><i class="fas fa-circle-info"></i><span>' + esc(t) + '</span></div>'; }).join('')
-        : '<div class="ni kosong">Tidak ada notifikasi.</div>';
+        var notifServer = null;   // null = belum dimuat
+
+    function kunciN(x) { return x.j + '|' + x.s; }
+    function bacaDibaca() {
+      try { return JSON.parse(localStorage.getItem(kRingk()) || '[]'); } catch (e) { return []; }
+    }
+    function semuaNotif() {
+      var lokal = bacaLog().sort(function (a, b) { return b.t - a.t; }).map(function (x) {
+        return { j: x.j || 'Info', s: x.s, w: x.w || 'hijau' };
+      });
+      return (notifServer || []).concat(lokal);
     }
 
-    // Dipanggil halaman: ringkasan (misalnya "2 perjalanan menunggu penilaian")
-    window.setNotif = function (daftar) { ringkasNotif = daftar || []; gambarNotif(); };
+    function gambarNotif() {
+      var daftar = semuaNotif(), dibaca = bacaDibaca();
+      if ($('popNotif').classList.contains('on')) {   // panel terbuka = semua dianggap sudah dibaca
+        dibaca = daftar.map(kunciN);
+        try { localStorage.setItem(kRingk(), JSON.stringify(dibaca)); } catch (e) {}
+      }
+      var belum = daftar.filter(function (x) { return dibaca.indexOf(kunciN(x)) === -1; }).length;
+      var dot = $('notifDot');
+      dot.textContent = belum > 99 ? '99+' : belum;
+      dot.classList.toggle('on', belum > 0);
+      $('popNotif').innerHTML = '<b class="ntf-judul">Notifikasi</b>' + (daftar.length
+        ? daftar.map(function (x) {
+            return '<div class="ni"><i class="d ' + esc(x.w) + '"></i><div><b>' + esc(x.j) + '</b><span>' + esc(x.s) + '</span></div></div>';
+          }).join('')
+        : '<div class="ni kosong">' + (notifServer === null ? 'Memuat...' : 'Tidak ada notifikasi.') + '</div>');
+    }
 
-    // Catat satu kejadian ke lonceng
-    window.catatNotif = function (teks) {
+    // Ambil daftar notifikasi dari server
+    window.muatNotif = function () {
+      google.script.run
+        .withSuccessHandler(function (r) {
+          if (r && r.status === 'success') { notifServer = r.daftar; gambarNotif(); }
+        })
+        .withFailureHandler(function () {})
+        .getNotifikasiPemohon(SID);
+    };
+
+    // Tidak dipakai lagi (notifikasi dihitung server), dibiarkan supaya halaman lain tidak error
+    window.setNotif = function () {};
+
+    // Catatan dari browser (profil, password): catatNotif(isi, judul, warna)
+    window.catatNotif = function (teks, jenis, warna) {
       var log = bacaLog();
-      log.push({ t: Date.now(), s: teks });
+      log.push({ t: Date.now(), s: teks, j: jenis || 'Info', w: warna || 'hijau' });
       try { localStorage.setItem(kLog(), JSON.stringify(log.slice(-20))); } catch (e) {}
       gambarNotif();
     };
 
-    // Catat ke lonceng + pop up sukses (dipanggil halaman setelah pemohon melakukan sesuatu)
     window.notifSukses = function (judul, teks) {
-      window.catatNotif(teks);
+      window.catatNotif(teks, judul, 'hijau');
       if (window.Swal) {
         Swal.fire({ icon: 'success', title: judul, text: teks, confirmButtonText: 'Tutup', confirmButtonColor: '#1D6FA5' });
       } else { toast(teks); }
@@ -420,13 +477,7 @@
     });
     $('btnNotif').addEventListener('click', function (e) {
       e.stopPropagation();
-      if (toggle('popNotif', 'btnNotif')) {   // dibuka: tandai sudah dibaca
-        try {
-          localStorage.setItem(kBaca(), String(Date.now()));
-          localStorage.setItem(kRingk(), ringkasNotif.join('|'));
-        } catch (x) {}
-        gambarNotif();
-      }
+      if (toggle('popNotif', 'btnNotif')) { gambarNotif(); muatNotif(); }
     });
     $('pfTutup').addEventListener('click', tutupSemua);
     document.addEventListener('click', function (e) { if (!e.target.closest('.pw')) tutupSemua(); });
@@ -444,7 +495,7 @@
           if (r.status === 'success') {
             USER = r.user; isiProfil();
             pesan('pfMsg', r.message, 'ok');
-            window.catatNotif('Profil Anda berhasil diperbarui.');
+            window.catatNotif('Profil Anda berhasil diperbarui.', 'Profil', 'hijau');
             if (typeof initSapaBeranda === 'function') initSapaBeranda();
           } else pesan('pfMsg', r.message, 'er');
         })
@@ -466,7 +517,7 @@
           pesan('pwMsg', r.message, r.status === 'success' ? 'ok' : 'er');
           if (r.status === 'success') {
             $('pwLama').value = ''; $('pwBaru').value = ''; $('pwKonf').value = '';
-            window.catatNotif('Password Anda berhasil diubah.');
+            window.catatNotif('Password Anda berhasil diubah.', 'Keamanan', 'hijau');
           }
         })
         .withFailureHandler(function () { btn.disabled = false; pesan('pwMsg', 'Koneksi terputus. Coba lagi.', 'er'); })
@@ -567,11 +618,6 @@
       });
       if (!berubah.length) return;
 
-      berubah.forEach(function (b) {
-        window.catatNotif('Booking "' + b.tujuan + '" (' + tglID(b.tanggal) + '): ' +
-          (otomatis(b) ? 'dibatalkan otomatis oleh sistem' : b.status.toLowerCase()) + '. ' + ketUbah(b));
-      });
-
       if (window.Swal && !Swal.isVisible()) {
         Swal.fire({
           icon: berubah.some(otomatis) ? 'warning' : 'info',
@@ -587,6 +633,8 @@
         });
       }
 
+      muatNotif();
+
       // segarkan halaman yang sedang dibuka supaya datanya ikut berubah
       if (document.getElementById('bpTabel') && typeof bpMuat === 'function') bpMuat();
       if (document.getElementById('rrBody') && typeof rrMuat === 'function') rrMuat();
@@ -595,6 +643,7 @@
     function cekPerubahan() {
       if (!$('notifDot')) { clearInterval(window.btPoll); return; }   // sudah logout: berhenti
       google.script.run.withSuccessHandler(prosesPerubahan).cekStatusPemohon(SID);
+      muatNotif();
     }
 
     // tampilkan lonceng dari riwayat tersimpan, lalu cek sekarang, tiap 2 menit, dan saat tab dibuka lagi

@@ -13,10 +13,9 @@ const ADM = {
   STATUS_SETUJU: 'Disetujui',      // nilai yang DITULIS ke kolom STATUS (samakan dengan fitur driver)
   STATUS_TOLAK: 'Ditolak',
   MOBIL_TERSEDIA: 'tersedia',      // nilai MOBIL.STATUS yang dianggap siap (tidak peka huruf besar/kecil)
-  MENDESAK_JAM: 24,                // pengajuan Ditunggu yang berangkat <= 24 jam lagi = mendesak
+  BATAS_MULAI_JAM: 1,              // lewat sekian jam dari jadwal berangkat, pengajuan tidak bisa disetujui lagi
   DURASI_DEFAULT_JAM: 4,           // dipakai bila WAKTU_TIBA_ESTIMASI kosong / tidak terbaca
   BUFFER_TERLAMBAT_JAM: 1,         // unit Terlambat dianggap masih terpakai sampai (sekarang + 1 jam)
-  MAKS_BARIS_TABEL: 15,
   BULAN: ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'],
 
   // ---- Waktu & format ----
@@ -71,7 +70,9 @@ const ADM = {
     const mulai = ADM.parseWaktu(o.WAKTU_BERANGKAT);
     let selesai = ADM.parseWaktu(o.WAKTU_TIBA_ESTIMASI);
     if (mulai && (!selesai || selesai <= mulai)) selesai = new Date(mulai.getTime() + ADM.DURASI_DEFAULT_JAM * 3600000);
-    const s = huruf_(o.STATUS);
+    let s = huruf_(o.STATUS);
+    if (s === 'diajukan') s = 'ditunggu';
+    if (s.indexOf('batal') > -1) s = 'dibatalkan';   // 'Batal', 'Dibatalkan', 'Dibatalkan Sistem', dst.
     const efektif = (s === 'berjalan' && selesai && now > selesai) ? 'terlambat' : s;   // Terlambat dihitung saat dibaca
     return {
       _i: o._i, id: teks_(o.ID_BOOKING), idPemohon: teks_(o.ID_PEMOHON), bagian: teks_(o.BAGIAN),
@@ -117,7 +118,12 @@ const ADM = {
     }
     return null;
   },
-  mendesak(b, now) { return !!b.mulai && (b.mulai.getTime() - now.getTime()) <= ADM.MENDESAK_JAM * 3600000; },
+  // Mendesak = sudah masuk H-1: tanggal berangkat besok, hari ini, atau sudah lewat
+  mendesak(b, now) { return !!b.mulai && ADM.hari(b.mulai) <= ADM.hari(new Date(now.getTime() + 24 * 3600000)); },
+  lewat(b, now) { return !!b.mulai && now.getTime() > b.mulai.getTime() + ADM.BATAS_MULAI_JAM * 3600000; },
+  // Buang awalan "Dibatalkan otomatis oleh sistem:" karena tampilan sudah menambahkan labelnya sendiri
+  alasanBersih(alasan) { return alasan.replace(/^\s*(?:(?:di)?batal(?:kan)?\s+)?(?:secara\s+)?otomatis(?:\s+oleh\s+sistem)?\s*[:,.\-\u2013]?\s*/i, '') || alasan; },
+  batalOtomatis(alasan) { return !/^dibatalkan admin/i.test(alasan) && /sistem|otomatis|tidak ada perjalanan|(tidak|belum) (di)?mulai/i.test(alasan); },
   mobilTersedia(m) { return huruf_(m.STATUS) === ADM.MOBIL_TERSEDIA; },
   mobilBebasSekarang(d) {
     return d.mobil.filter(m => {
@@ -152,7 +158,7 @@ const ADM = {
   opsiDriver(d, b) {
     const hasil = [];
     d.driver.forEach(r => {
-      if (!aktif_(r.AKTIF)) return;
+      if (!aktif_(r.STATUS_AKUN)) return;
       if (!ADM.simOk(r, b.selesai)) return;
       const id = teks_(r.ID_DRIVER);
       if (ADM.bentrok(d.booking, 'idDriver', id, b.mulai, b.selesai, b.id, d.now)) return;
@@ -173,7 +179,10 @@ const ADM = {
       penumpang: b.penumpang, status: ADM.labelStatus(b.statusEfektif),
       mendesak: b.status === 'ditunggu' && ADM.mendesak(b, d.now),
       hariIni: ok && ADM.hariIni(b.mulai, d.now),
-      bisaDiproses: b.status === 'ditunggu'
+      bisaDiproses: b.status === 'ditunggu',
+      lewat: b.status === 'ditunggu' && ADM.lewat(b, d.now),
+      bisaUbah: b.status === 'disetujui' && ok && !ADM.lewat(b, d.now),   // ganti mobil / driver
+      bisaBatal: b.status === 'disetujui'
     };
   },
   urut(a, c) { return (a.mulai ? a.mulai.getTime() : Infinity) - (c.mulai ? c.mulai.getTime() : Infinity); }
@@ -211,7 +220,7 @@ function adminBeranda(sid) {
     const d = ADM.muat(false);
     const tunggu = d.booking.filter(b => b.status === 'ditunggu');
     const disetujui = d.booking.filter(b => b.status === 'disetujui' && b.selesai && b.selesai >= d.now);
-    const baris = tunggu.sort(ADM.urut).concat(disetujui.sort(ADM.urut)).slice(0, ADM.MAKS_BARIS_TABEL);
+    const baris = tunggu.sort(ADM.urut).concat(disetujui.sort(ADM.urut));   // semua dikirim; tabel yang membatasi tampilan
     return {
       ok: true,
       pengguna: { nama: user.nama || 'Admin' },
@@ -221,9 +230,26 @@ function adminBeranda(sid) {
         sedangJalan: d.booking.filter(b => b.statusEfektif === 'berjalan' || b.statusEfektif === 'terlambat').length,
         tersedia: ADM.mobilBebasSekarang(d).length
       },
-      pengajuan: baris.map(b => ADM.item(b, d))
+      pengajuan: baris.map(b => ADM.item(b, d)),
+      peringatan: adminPeringatan_(d, tunggu)
     };
   });
+}
+
+// Pengajuan yang belum diputuskan padahal sudah H-1 (untuk banner Beranda)
+function adminPeringatan_(d, tunggu) {
+  const hariIni = ADM.hari(d.now), besok = ADM.hari(new Date(d.now.getTime() + 24 * 3600000));
+  const kena = tunggu.filter(b => ADM.mendesak(b, d.now)).sort(ADM.urut);
+  // yang masih bisa diproses ditampilkan lebih dulu, yang sudah lewat di belakang
+  const urut = kena.filter(b => !ADM.lewat(b, d.now)).concat(kena.filter(b => ADM.lewat(b, d.now)));
+  return {
+    jumlah: kena.length,
+    daftar: urut.slice(0, 3).map(b => {
+      const p = d.pengguna[b.idPemohon] || {};
+      const label = ADM.lewat(b, d.now) ? 'Lewat jadwal' : (ADM.hari(b.mulai) === besok ? 'Besok' : (ADM.hari(b.mulai) === hariIni ? 'Hari ini' : 'Segera'));
+      return { id: b.id, nama: p.nama || b.idPemohon || '-', tujuan: b.tujuan || '-', waktu: ADM.tgl(b.mulai) + ', ' + ADM.jam(b.mulai), label: label };
+    })
+  };
 }
 
 // Pop-up "Pengajuan Menunggu"
@@ -240,9 +266,11 @@ function adminGetOpsiPenugasan(sid, idBooking) {
     const d = ADM.muat(false);
     const b = d.booking.filter(x => x.id === teks_(idBooking))[0];
     if (!b) throw new Error('Pengajuan tidak ditemukan.');
-    if (b.status !== 'ditunggu') throw new Error('Pengajuan ini sudah diproses (status: ' + ADM.labelStatus(b.statusEfektif) + ').');
+    const ubah = b.status === 'disetujui';
+    if (b.status !== 'ditunggu' && !ubah) throw new Error('Pengajuan ini sudah diproses (status: ' + ADM.labelStatus(b.statusEfektif) + ').');
     if (!b.mulai) throw new Error('Jadwal pengajuan tidak terbaca. Periksa format WAKTU_BERANGKAT di sheet BOOKING.');
-    return { ok: true, booking: ADM.item(b, d), mobil: ADM.opsiMobil(d, b), driver: ADM.opsiDriver(d, b) };
+    if (ADM.lewat(b, d.now)) throw new Error('Jadwal berangkat sudah lewat, ' + (ubah ? 'penugasan tidak bisa diganti lagi.' : 'pengajuan ini tidak bisa disetujui lagi. Silakan tolak.'));
+    return { ok: true, ubah: ubah, idMobil: b.idMobil, idDriver: b.idDriver, booking: ADM.item(b, d), mobil: ADM.opsiMobil(d, b), driver: ADM.opsiDriver(d, b) };
   });
 }
 
@@ -259,6 +287,7 @@ function adminSetujuiPengajuan(sid, idBooking, idMobil, idDriver) {
       if (!b) throw new Error('Pengajuan tidak ditemukan.');
       if (b.status !== 'ditunggu') throw new Error('Pengajuan ini sudah diproses oleh admin lain (status: ' + ADM.labelStatus(b.statusEfektif) + ').');
       if (!b.mulai) throw new Error('Jadwal pengajuan tidak terbaca.');
+      if (ADM.lewat(b, d.now)) throw new Error('Jadwal berangkat sudah lewat, pengajuan ini tidak bisa disetujui lagi.');
 
       if (!ADM.opsiMobil(d, b).some(m => m.id === idMobil)) {
         throw new Error('Mobil yang dipilih sudah tidak tersedia pada jadwal ini (terpakai booking lain, tidak tersedia, atau kapasitas kurang).');
@@ -268,13 +297,13 @@ function adminSetujuiPengajuan(sid, idBooking, idMobil, idDriver) {
       }
 
       const t = d.tBooking;
-      ['STATUS', 'ID_MOBIL', 'ID_DRIVER', 'ID_ADMIN', 'WAKTU_KEPUTUSAN'].forEach(k => {
+      ['STATUS', 'ID_MOBIL', 'ID_DRIVER', 'WAKTU_KEPUTUSAN'].forEach(k => {
         if (t.h[k] === undefined) throw new Error('Kolom ' + k + ' tidak ada di sheet BOOKING.');
       });
       ADM.tulis(t, b._i, 'STATUS', ADM.STATUS_SETUJU, false);
       ADM.tulis(t, b._i, 'ID_MOBIL', idMobil, true);
       ADM.tulis(t, b._i, 'ID_DRIVER', idDriver, true);
-      ADM.tulis(t, b._i, 'ID_ADMIN', u.id, true);
+      if (t.h.ID_ADMIN !== undefined) ADM.tulis(t, b._i, 'ID_ADMIN', u.id, true);
       ADM.tulis(t, b._i, 'WAKTU_KEPUTUSAN', ADM.fmt(new Date(), 'yyyy-MM-dd HH:mm'), true);
       return { ok: true, pesan: 'Pengajuan ' + idBooking + ' disetujui dan ditugaskan.' };
     } finally {
@@ -297,14 +326,67 @@ function adminTolakPengajuan(sid, idBooking, alasan) {
       if (!b) throw new Error('Pengajuan tidak ditemukan.');
       if (b.status !== 'ditunggu') throw new Error('Pengajuan ini sudah diproses (status: ' + ADM.labelStatus(b.statusEfektif) + ').');
       const t = d.tBooking;
-      ['STATUS', 'ID_ADMIN', 'WAKTU_KEPUTUSAN', 'ALASAN_TOLAK'].forEach(k => {
+      ['STATUS', 'WAKTU_KEPUTUSAN', 'ALASAN_TOLAK'].forEach(k => {
         if (t.h[k] === undefined) throw new Error('Kolom ' + k + ' tidak ada di sheet BOOKING.');
       });
       ADM.tulis(t, b._i, 'STATUS', ADM.STATUS_TOLAK, false);
-      ADM.tulis(t, b._i, 'ID_ADMIN', u.id, true);
+      if (t.h.ID_ADMIN !== undefined) ADM.tulis(t, b._i, 'ID_ADMIN', u.id, true);
       ADM.tulis(t, b._i, 'WAKTU_KEPUTUSAN', ADM.fmt(new Date(), 'yyyy-MM-dd HH:mm'), true);
       ADM.tulis(t, b._i, 'ALASAN_TOLAK', alasan, true);
       return { ok: true, pesan: 'Pengajuan ' + idBooking + ' ditolak.' };
+    } finally {
+      try { lock.releaseLock(); } catch (e) {}
+    }
+  });
+}
+
+// Ganti mobil / driver pada pengajuan yang sudah disetujui tetapi belum berjalan
+function adminUbahPenugasan(sid, idBooking, idMobil, idDriver) {
+  return adminJalankan_(sid, u => {
+    idBooking = teks_(idBooking); idMobil = teks_(idMobil); idDriver = teks_(idDriver);
+    if (!idMobil || !idDriver) throw new Error('Pilih mobil dan driver terlebih dahulu.');
+    const lock = LockService.getScriptLock();
+    lock.waitLock(15000);
+    try {
+      const d = ADM.muat(false);
+      const b = d.booking.filter(x => x.id === idBooking)[0];
+      if (!b) throw new Error('Pengajuan tidak ditemukan.');
+      if (b.status !== 'disetujui') throw new Error('Penugasan tidak bisa diganti (status: ' + ADM.labelStatus(b.statusEfektif) + ').');
+      if (!b.mulai || ADM.lewat(b, d.now)) throw new Error('Jadwal berangkat sudah lewat, penugasan tidak bisa diganti lagi.');
+      if (idMobil === b.idMobil && idDriver === b.idDriver) throw new Error('Belum ada yang diganti.');
+      if (!ADM.opsiMobil(d, b).some(m => m.id === idMobil)) throw new Error('Mobil yang dipilih tidak tersedia pada jadwal ini.');
+      if (!ADM.opsiDriver(d, b).some(r => r.id === idDriver)) throw new Error('Driver yang dipilih tidak tersedia pada jadwal ini.');
+      const t = d.tBooking;
+      ADM.tulis(t, b._i, 'ID_MOBIL', idMobil, true);
+      ADM.tulis(t, b._i, 'ID_DRIVER', idDriver, true);
+      if (t.h.ID_ADMIN !== undefined) ADM.tulis(t, b._i, 'ID_ADMIN', u.id, true);
+      ADM.tulis(t, b._i, 'WAKTU_KEPUTUSAN', ADM.fmt(new Date(), 'yyyy-MM-dd HH:mm'), true);
+      return { ok: true, pesan: 'Penugasan ' + idBooking + ' diganti.' };
+    } finally {
+      try { lock.releaseLock(); } catch (e) {}
+    }
+  });
+}
+
+// Batalkan pengajuan yang sudah disetujui tetapi belum berjalan
+function adminBatalkanPengajuan(sid, idBooking, alasan) {
+  return adminJalankan_(sid, u => {
+    idBooking = teks_(idBooking); alasan = teks_(alasan);
+    if (alasan.length < 5) throw new Error('Alasan pembatalan wajib diisi (minimal 5 karakter).');
+    const lock = LockService.getScriptLock();
+    lock.waitLock(15000);
+    try {
+      const d = ADM.muat(false);
+      const b = d.booking.filter(x => x.id === idBooking)[0];
+      if (!b) throw new Error('Pengajuan tidak ditemukan.');
+      if (b.status !== 'disetujui') throw new Error('Hanya pengajuan yang disetujui dan belum berjalan yang bisa dibatalkan (status: ' + ADM.labelStatus(b.statusEfektif) + ').');
+      const t = d.tBooking;
+      ['STATUS', 'ALASAN_BATAL'].forEach(k => { if (t.h[k] === undefined) throw new Error('Kolom ' + k + ' tidak ada di sheet BOOKING.'); });
+      ADM.tulis(t, b._i, 'STATUS', 'Dibatalkan', false);
+      ADM.tulis(t, b._i, 'ALASAN_BATAL', 'Dibatalkan admin: ' + alasan.substring(0, 300), true);
+      if (t.h.ID_ADMIN !== undefined) ADM.tulis(t, b._i, 'ID_ADMIN', u.id, true);
+      if (t.h.WAKTU_KEPUTUSAN !== undefined) ADM.tulis(t, b._i, 'WAKTU_KEPUTUSAN', ADM.fmt(new Date(), 'yyyy-MM-dd HH:mm'), true);
+      return { ok: true, pesan: 'Pengajuan ' + idBooking + ' dibatalkan.' };
     } finally {
       try { lock.releaseLock(); } catch (e) {}
     }
@@ -397,7 +479,6 @@ const MDRV = {
   PREFIX_MOBIL: 'MBL',                 // ID baru: MBL-001, MBL-002, ...
   PREFIX_DRIVER: 'DRV',                // ID baru: DRV-001, ...
   STATUS_MOBIL: ['Tersedia', 'Perawatan', 'Tidak Aktif'],
-  STATUS_DRIVER_BARU: 'Siap Tugas',       // nilai kolom STATUS_DRIVER untuk driver baru
   SIM_HAMPIR_HARI: 30                  // SIM yang habis <= 30 hari lagi diberi peringatan
 };
 
@@ -468,7 +549,7 @@ function mdAktifNilai_(ya) {
 function mdItemDriver_(d, r) {
   const id = teks_(r.ID_DRIVER);
   const p = d.pengguna[teks_(r.ID_PENGGUNA)] || {};
-  const aktif = !!aktif_(r.AKTIF);
+  const aktif = !!aktif_(r.STATUS_AKUN);
   const exp = ADM.parseWaktu(r.MASA_BERLAKU_SIM);
   let sim = 'kosong', simTeks = 'Masa berlaku belum diisi', simWarna = 'abu';
   if (exp) {
@@ -491,7 +572,7 @@ function mdItemDriver_(d, r) {
   return {
     id: id, idPengguna: teks_(r.ID_PENGGUNA), nama: ADM.namaDriver(d, r), hp: p.hp || '',
     jenisSim: teks_(r.JENIS_SIM), masaSim: exp ? ADM.hari(exp) : '', sim: sim, simTeks: simTeks, simWarna: simWarna,
-    pengalaman: teks_(r.PENGALAMAN_TAHUN), rute: teks_(r.RUTE_DIKUASAI), sertifikasi: teks_(r.SERTIFIKASI),
+    jenisDriver: teks_(r.JENIS_DRIVER),
     aktif: aktif, kode: kode, label: label, warna: warna, tugas: tugas
   };
 }
@@ -616,9 +697,10 @@ function adminSimpanDriver(sid, f) {
   return adminJalankan_(sid, () => {
     f = f || {};
     const id = teks_(f.id), idPengguna = teks_(f.idPengguna), jenisSim = teks_(f.jenisSim);
-    const masa = teks_(f.masaSim), peng = teks_(f.pengalaman);
+    const masa = teks_(f.masaSim), jenisDriver = teks_(f.jenisDriver).substring(0, 60);
     const aktif = f.aktif === true || f.aktif === 'true';
     if (!id && !idPengguna) throw new Error('Pilih pengguna yang akan dijadikan driver.');
+    if (['Tetap', 'Pengganti'].indexOf(jenisDriver) === -1) throw new Error('Pilih jenis driver: Tetap atau Pengganti.');
     if (!jenisSim) throw new Error('Jenis SIM wajib dipilih.');
     let masaTeks = '';
     if (masa) {
@@ -626,7 +708,6 @@ function adminSimpanDriver(sid, f) {
       if (!w) throw new Error('Masa berlaku SIM tidak valid.');
       masaTeks = ADM.hari(w);
     }
-    if (peng && (!/^\d+$/.test(peng) || Number(peng) > 60)) throw new Error('Pengalaman harus berupa angka tahun (0 sampai 60).');
 
     const lock = LockService.getScriptLock();
     lock.waitLock(15000);
@@ -637,12 +718,12 @@ function adminSimpanDriver(sid, f) {
       if (id && !ada) throw new Error('Driver tidak ditemukan.');
 
       const isi = {
-        JENIS_SIM: jenisSim, MASA_BERLAKU_SIM: masaTeks, PENGALAMAN_TAHUN: peng,
-        RUTE_DIKUASAI: teks_(f.rute).substring(0, 200), SERTIFIKASI: teks_(f.sertifikasi).substring(0, 200)
+        JENIS_DRIVER: jenisDriver,
+        JENIS_SIM: jenisSim, MASA_BERLAKU_SIM: masaTeks
       };
       if (ada) {
-        const berubah = !!aktif_(ada.AKTIF) !== aktif;
-        if (berubah) isi.AKTIF = mdAktifNilai_(aktif);
+        const berubah = !!aktif_(ada.STATUS_AKUN) !== aktif;
+        if (berubah) isi.STATUS_AKUN = mdAktifNilai_(aktif);
         mdUbahBaris_(t, ada, isi);
         let pesan = 'Data driver ' + id + ' diperbarui.';
         if (berubah && !aktif) {
@@ -657,8 +738,7 @@ function adminSimpanDriver(sid, f) {
       if (daftar.some(o => teks_(o.ID_PENGGUNA) === idPengguna)) throw new Error('Pengguna ini sudah terdaftar sebagai driver.');
       isi.ID_DRIVER = mdIdBaru_(daftar, 'ID_DRIVER', MDRV.PREFIX_DRIVER);
       isi.ID_PENGGUNA = idPengguna;
-      isi.STATUS_DRIVER = MDRV.STATUS_DRIVER_BARU;
-      isi.AKTIF = mdAktifNilai_(aktif);
+      isi.STATUS_AKUN = mdAktifNilai_(aktif);
       mdTambahBaris_(t, isi);
       return { ok: true, pesan: 'Driver ditambahkan dengan ID ' + isi.ID_DRIVER + '.' };
     } finally {
@@ -687,6 +767,14 @@ function pgKolom_(t) {
 function pgPastikanDriver_(idPengguna) {
   const ada = ADM.objek(bukaSheet_(ADM.S_DRIVER, []), 'ID_DRIVER').some(r => teks_(r.ID_PENGGUNA) === idPengguna);
   if (!ada) { try { tambahBarisDriver_(idPengguna); } catch (e) { Logger.log('Gagal membuat baris DRIVER: ' + e.message); } }
+}
+
+// Akun driver dinonaktifkan / diaktifkan: STATUS_AKUN di sheet DRIVER ikut disamakan
+function pgSamakanDriver_(idPengguna, aktif) {
+  const t = bukaSheet_(ADM.S_DRIVER, []);
+  if (t.h.STATUS_AKUN === undefined) return;
+  ADM.objek(t, 'ID_DRIVER').filter(r => teks_(r.ID_PENGGUNA) === idPengguna)
+    .forEach(r => mdUbahBaris_(t, r, { STATUS_AKUN: mdAktifNilai_(aktif) }));
 }
 
 function adminGetPengguna(sid) {
@@ -764,10 +852,12 @@ function adminSimpanPengguna(sid, f) {
 
       if (ada) {
         const peranLama = huruf_(ada[K.PERAN]);
+        const aktifLama = K.AKTIF ? !!aktif_(ada[K.AKTIF]) : true;
         mdUbahBaris_(t, ada, isi);
         let pesan = 'Data ' + nama + ' diperbarui' + (pw ? ' dan password diganti.' : '.');
         if (peran === 'Driver') pgPastikanDriver_(id);
-        else if (peranLama === 'driver') pesan += ' Catatan: pengguna ini masih tercatat di Data Driver.';
+        if (K.AKTIF && aktif !== aktifLama) pgSamakanDriver_(id, aktif);
+        if (peran !== 'Driver' && peranLama === 'driver') pesan += ' Catatan: pengguna ini masih tercatat di Data Driver.';
         return { ok: true, pesan: pesan };
       }
 
@@ -799,6 +889,7 @@ function adminAktifPengguna(sid, idPengguna, aktif) {
       if (!ada) throw new Error('Pengguna tidak ditemukan.');
       const isi = {}; isi[K.AKTIF] = mdAktifNilai_(aktif);
       mdUbahBaris_(t, ada, isi);
+      pgSamakanDriver_(idPengguna, aktif);
       return { ok: true, pesan: 'Akun ' + (teks_(ada.NAMA) || idPengguna) + (aktif ? ' diaktifkan.' : ' dinonaktifkan.') };
     } finally {
       try { lock.releaseLock(); } catch (e) {}
@@ -864,6 +955,8 @@ function adminGetRiwayat(sid, bulan) {
       const p = d.pengguna[b.idPemohon] || {};
       const pj = d.perjalanan[b.id];
       const rt = peringkat[b.id];
+      const kolomAlasan = d.tBooking.h[b.status === 'ditolak' ? 'ALASAN_TOLAK' : 'ALASAN_BATAL'];
+      const alasan = (b.status === 'selesai' || kolomAlasan === undefined) ? '' : teks_(d.tBooking.data[b._i][kolomAlasan]);
 
       let rating = null, ulasan = '', km = null, durasi = null;
       if (rt && b.status === 'selesai') { rating = rkRating_(rt.NILAI); ulasan = teks_(rt.KOMENTAR); }
@@ -887,7 +980,9 @@ function adminGetRiwayat(sid, bulan) {
         mobil: m ? teks_(m.JENIS) : '', plat: m ? teks_(m.PLAT) : '',
         driver: r ? ADM.namaDriver(d, r) : '',
         kode: b.status, status: ADM.labelStatus(b.status),
-        rating: rating, ulasan: ulasan, km: km, durasi: durasi
+        telat: (b.status === 'selesai' && pj && b.selesai && ADM.parseWaktu(pj.WAKTU_SELESAI)) ? Math.max(0, Math.floor((ADM.parseWaktu(pj.WAKTU_SELESAI) - b.selesai) / 60000)) : 0,
+        rating: rating, ulasan: ulasan, km: km, durasi: durasi,
+        alasan: ADM.alasanBersih(alasan), otomatis: b.status === 'dibatalkan' && ADM.batalOtomatis(alasan)
       };
     });
 
@@ -909,5 +1004,174 @@ function adminGetRiwayat(sid, bulan) {
         durasi: durAda.length ? jumlah(durAda, x => x.durasi) / durAda.length : null
       }
     };
+  });
+}
+
+// ==========================================
+// BOOKTRIP PLN - AdminNotif (isi lonceng admin)
+// Dihitung langsung dari sheet, tidak perlu sheet baru.
+// ==========================================
+function adminGetNotifikasi(sid) {
+  return adminJalankan_(sid, () => {
+    const d = ADM.muat(true);
+    const kini = d.now.getTime(), HARI = 86400000;
+    const list = [];
+    const tambah = (urutan, warna, jenis, teks, hal) => list.push({ urutan: urutan, warna: warna, jenis: jenis, teks: teks, hal: hal });
+    const nama = b => (d.pengguna[b.idPemohon] || {}).nama || b.idPemohon || '-';
+    const mobil = id => { const m = d.mobil.filter(x => teks_(x.ID_MOBIL) === id)[0]; return m ? teks_(m.JENIS) : (id || 'Mobil'); };
+    const waktu = x => x ? ADM.tgl(x) + ' ' + ADM.jam(x) : '-';
+    const baru = x => !!x && kini - x.getTime() <= 7 * HARI;   // hanya 7 hari terakhir
+    const kolomBatal = d.tBooking.h.ALASAN_BATAL;
+
+    let menunggu = 0;
+    d.booking.forEach(b => {
+      if (b.status === 'ditunggu' || b.status === 'diajukan') {
+        if (ADM.mendesak(b, d.now)) tambah(2, 'kuning', ADM.lewat(b, d.now) ? 'Lewat jadwal, belum diputuskan' : 'H-1 belum disetujui', nama(b) + ', ' + b.tujuan + ', ' + waktu(b.mulai), 'beranda');
+        else menunggu++;
+      } else if (b.statusEfektif === 'terlambat') {
+        tambah(1, 'merah', 'Terlambat', mobil(b.idMobil) + ' belum kembali (est. ' + waktu(b.selesai) + ')', 'beranda');
+      } else if (b.statusEfektif === 'disetujui' && b.mulai && b.mulai.getTime() < kini && baru(b.mulai)) {
+        tambah(3, 'kuning', 'Belum dimulai', mobil(b.idMobil) + ' ke ' + b.tujuan + ', jadwal ' + waktu(b.mulai), 'beranda');
+      } else if (b.status === 'dibatalkan' && baru(b.mulai)) {
+        const alasan = kolomBatal === undefined ? '' : teks_(d.tBooking.data[b._i][kolomBatal]);
+        tambah(5, 'abu', 'Dibatalkan', nama(b) + ', ' + b.tujuan + (alasan ? ' (' + alasan + ')' : ''), 'rekap');
+      }
+    });
+    if (menunggu) tambah(4, 'biru', 'Baru', menunggu + ' pengajuan menunggu persetujuan', 'beranda');
+
+    d.driver.forEach(r => {
+      const exp = ADM.parseWaktu(r.MASA_BERLAKU_SIM);
+      if (!exp || !aktif_(r.STATUS_AKUN)) return;
+      const sisa = Math.floor((exp.getTime() + HARI - kini) / HARI);
+      if (sisa <= 30) tambah(6, sisa <= 0 ? 'merah' : 'kuning', 'SIM', ADM.namaDriver(d, r) + (sisa <= 0 ? ', SIM sudah habis ' : ', SIM habis ') + ADM.tgl(exp), 'mobildriver');
+    });
+
+    Object.keys(d.perjalanan).forEach(id => {
+      const p = d.perjalanan[id], catatan = teks_(p.CATATAN_KENDALA);
+      if (catatan && catatan !== '-' && baru(ADM.parseWaktu(p.WAKTU_SELESAI) || ADM.parseWaktu(p.WAKTU_MULAI))) {
+        tambah(7, 'kuning', 'Kendala', mobil(teks_(p.ID_MOBIL)) + ': ' + catatan, 'rekap');
+      }
+    });
+
+    ADM.objek(bukaSheet_('RATING', []), 'ID_BOOKING').forEach(o => {
+      const nilai = Number(String(o.NILAI).replace(',', '.'));
+      if (nilai >= 1 && nilai <= 2 && baru(ADM.parseWaktu(o.TANGGAL))) {
+        const r = d.driver.filter(x => teks_(x.ID_DRIVER) === teks_(o.ID_DRIVER))[0];
+        tambah(8, 'merah', 'Rating rendah', nilai + ' bintang untuk ' + (r ? ADM.namaDriver(d, r) : '-') + (teks_(o.KOMENTAR) ? ': ' + teks_(o.KOMENTAR) : ''), 'rekap');
+      }
+    });
+
+    list.sort((a, c) => a.urutan - c.urutan);
+    return { ok: true, daftar: list };
+  });
+}
+
+// ---------- Profil admin yang sedang login (tempel di paling bawah Admin.gs) ----------
+function adminGetProfil(sid) {
+  return adminJalankan_(sid, user => {
+    const o = ADM.objek(bukaSheet_(ADM.S_PENGGUNA, []), 'ID_PENGGUNA').filter(x => teks_(x.ID_PENGGUNA) === teks_(user.id))[0];
+    if (!o) throw new Error('Data akun tidak ditemukan.');
+    // hanya kolom yang aman: password dan token tidak pernah dikirim ke browser
+    return { ok: true, profil: {
+      id: teks_(o.ID_PENGGUNA), nama: teks_(o.NAMA), username: teks_(o.USERNAME), email: teks_(o.EMAIL),
+      hp: teks_(o.NO_HP), bagian: teks_(o.BAGIAN), peran: teks_(o.PERAN), verifikasi: teks_(o.STATUS_VERIFIKASI)
+    } };
+  });
+}
+
+// ===== Semua Pengajuan + detail =====
+function adminGetSemuaPengajuan(sid) {
+  return adminJalankan_(sid, () => {
+    const d = ADM.muat(true);
+    const mentah = {};
+    ADM.objek(d.tBooking, 'ID_BOOKING').forEach(o => { mentah[teks_(o.ID_BOOKING)] = o; });
+    const waktu = v => { const w = ADM.parseWaktu(v); return w ? ADM.tgl(w) + ' ' + ADM.jam(w) + ' WIB' : ''; };
+
+    const daftar = d.booking.slice()
+      .sort((a, c) => (c.mulai ? c.mulai.getTime() : 0) - (a.mulai ? a.mulai.getTime() : 0))
+      .map(b => {
+        const o = mentah[b.id] || {};
+        const pj = d.perjalanan[b.id] || {};
+        const m = d.mobil.filter(x => teks_(x.ID_MOBIL) === b.idMobil)[0];
+        const r = d.driver.filter(x => teks_(x.ID_DRIVER) === b.idDriver)[0];
+        const akunDriver = r ? (d.pengguna[teks_(r.ID_PENGGUNA)] || {}) : {};
+        const admin = d.pengguna[teks_(o.ID_ADMIN)] || {};
+        const x = ADM.item(b, d);
+        x.kode = b.statusEfektif;
+        x.diajukan = waktu(o.WAKTU_PENGAJUAN);
+        x.mobil = m ? teks_(m.JENIS) + ' - ' + teks_(m.PLAT) : '';
+        x.driver = r ? ADM.namaDriver(d, r) : '';
+        x.hpDriver = akunDriver.hp || '';
+        x.diputuskan = waktu(o.WAKTU_KEPUTUSAN);
+        x.admin = admin.nama || '';
+        x.alasanTolak = teks_(o.ALASAN_TOLAK);
+        x.alasanBatal = teks_(o.ALASAN_BATAL);
+        x.otomatis = b.status === 'dibatalkan' && ADM.batalOtomatis(x.alasanBatal);
+        x.alasanBatal = ADM.alasanBersih(x.alasanBatal);
+        x.mulaiJalan = waktu(pj.WAKTU_MULAI);
+        x.selesaiJalan = waktu(pj.WAKTU_SELESAI);
+        x.kmAwal = teks_(pj.KM_AWAL);
+        x.kmAkhir = teks_(pj.KM_AKHIR);
+        return x;
+      });
+    return { ok: true, daftar: daftar };
+  });
+}
+
+// ===== Driver: kolom otomatis mengikuti judul kolom sheet DRIVER =====
+function adminGetKolomDriver(sid) {
+  return adminJalankan_(sid, () => {
+    const t = bukaSheet_(ADM.S_DRIVER, []);
+    const kolom = Object.keys(t.h).filter(k => String(k).trim() !== '').sort((a, c) => t.h[a] - t.h[c]);
+    const baris = {};
+    ADM.objek(t, 'ID_DRIVER').forEach(o => {
+      const x = {};
+      kolom.forEach(k => {
+        let v = o[k];
+        if (Object.prototype.toString.call(v) === '[object Date]') v = ADM.hari(v);
+        else if (k === 'MASA_BERLAKU_SIM' && v) { const w = ADM.parseWaktu(v); v = w ? ADM.hari(w) : teks_(v); }
+        else v = teks_(v);
+        x[k] = v;
+      });
+      baris[teks_(o.ID_DRIVER)] = x;
+    });
+    return { ok: true, kolom: kolom, baris: baris };
+  });
+}
+
+// f = { id (kosong = tambah), idPengguna, nilai: { NAMA_KOLOM: isi } }
+function adminSimpanDriverDB(sid, f) {
+  return adminJalankan_(sid, () => {
+    f = f || {};
+    const id = teks_(f.id), idPengguna = teks_(f.idPengguna), nilai = f.nilai || {};
+    if (!id && !idPengguna) throw new Error('Pilih pengguna yang akan dijadikan driver.');
+    if (!teks_(nilai.JENIS_DRIVER) && nilai.JENIS_DRIVER !== undefined) throw new Error('Jenis driver wajib dipilih.');
+    if (!teks_(nilai.JENIS_SIM) && nilai.JENIS_SIM !== undefined) throw new Error('Jenis SIM wajib dipilih.');
+
+    const lock = LockService.getScriptLock();
+    lock.waitLock(15000);
+    try {
+      const t = bukaSheet_(ADM.S_DRIVER, []);
+      const daftar = ADM.objek(t, 'ID_DRIVER');
+      const isi = {};
+      Object.keys(nilai).forEach(k => {
+        if (k !== 'ID_DRIVER' && k !== 'ID_PENGGUNA' && t.h[k] !== undefined) isi[k] = teks_(nilai[k]).substring(0, 200);
+      });
+      if (isi.STATUS_AKUN !== undefined) isi.STATUS_AKUN = mdAktifNilai_(isi.STATUS_AKUN === 'Ya');
+
+      if (id) {
+        const ada = daftar.filter(o => teks_(o.ID_DRIVER) === id)[0];
+        if (!ada) throw new Error('Driver tidak ditemukan.');
+        mdUbahBaris_(t, ada, isi);
+        return { ok: true, pesan: 'Data driver ' + id + ' diperbarui.' };
+      }
+      if (daftar.some(o => teks_(o.ID_PENGGUNA) === idPengguna)) throw new Error('Pengguna ini sudah terdaftar sebagai driver.');
+      isi.ID_DRIVER = mdIdBaru_(daftar, 'ID_DRIVER', MDRV.PREFIX_DRIVER);
+      isi.ID_PENGGUNA = idPengguna;
+      mdTambahBaris_(t, isi);
+      return { ok: true, pesan: 'Driver ditambahkan dengan ID ' + isi.ID_DRIVER + '.' };
+    } finally {
+      try { lock.releaseLock(); } catch (e) {}
+    }
   });
 }
