@@ -1,14 +1,18 @@
 <script>
 (function () {
   const R = $('#h-mobildriver'), q = s => $(s, R);
-  let data = null, tab = 'mobil', cari = '', saring = '', form = null;
+  let db = { kolom: [], baris: {} }, data = null, tab = 'mobil', cari = '', saring = '', form = null;
 
   const FILTER_MOBIL = [['', 'Semua Status'], ['tersedia', 'Tersedia'], ['pakai', 'Sedang Dipakai'], ['lain', 'Tidak Siap']];
   const FILTER_DRIVER = [['', 'Semua Status'], ['standby', 'Siap Tugas'], ['bertugas', 'Bertugas'], ['nonaktif', 'Nonaktif'], ['sim', 'SIM Perlu Dicek']];
   const KOLOM_MOBIL = ['Unit', 'Plat', 'Kapasitas', 'Driver Tetap', 'KM Terakhir', 'Status', 'Aksi'];
-  const KOLOM_DRIVER = ['Driver', 'SIM', 'Pengalaman', 'Rute Dikuasai', 'Sertifikasi', 'Status Sekarang'];
   const STATUS_MOBIL = ['Tersedia', 'Perawatan', 'Tidak Aktif'];
   const JENIS_SIM = ['A', 'B1', 'B1 Umum', 'B2', 'B2 Umum', 'C'];
+
+  // Kolom driver diambil dari sheet DRIVER; ID ditampilkan di bawah nama
+  const kolomDB = () => db.kolom.filter(k => k !== 'ID_DRIVER' && k !== 'ID_PENGGUNA');
+  const judul = k => k.toLowerCase().split('_').map(w => w === 'sim' ? 'SIM' : w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+  const isiDB = id => db.baris[id] || {};
 
   const km = v => {
     const n = Number(String(v == null ? '' : v).replace(/[^0-9.]/g, ''));
@@ -54,8 +58,11 @@
   async function muat(paksa) {
     if (paksa) { delete App.cache.mobildriver; delete App.cache.beranda; }   // Beranda ikut disegarkan (jumlah mobil tersedia)
     if (!data) R.classList.add('memuat');
-    try { await ambil('mobildriver', 'adminGetMobilDriver', 45000, render); }
-    catch (e) { galat(e && e.message); }
+    try {
+      db = await kirim('adminGetKolomDriver');
+      await ambil('mobildriver', 'adminGetMobilDriver', 45000, render);
+    }
+    catch (e) { galat(e && e.message, e && e.kode); }
   }
 
   function aturFilter() {
@@ -64,7 +71,7 @@
     if (!daftar.some(f => f[0] === saring)) saring = '';
     q('#md-filter').innerHTML = daftar.map(f => '<option value="' + f[0] + '">' + esc(f[1]) + '</option>').join('');
     q('#md-filter').value = saring;
-    q('#md-cari').placeholder = tab === 'mobil' ? 'Cari nama unit, plat, atau driver...' : 'Cari nama driver, SIM, atau rute...';
+    q('#md-cari').placeholder = tab === 'mobil' ? 'Cari nama unit, plat, atau driver...' : 'Cari nama driver atau SIM...';
   }
 
   function barisMobil(x) {
@@ -77,12 +84,17 @@
       '<td class="tengah"><button class="btn sekunder kecil" data-aksi="edit" data-id="' + esc(x.id) + '">Edit</button></td></tr>';
   }
 
+  function selDB(x, k) {
+    const v = isiDB(x.id)[k];
+    if (k === 'JENIS_SIM') return v ? '<b>SIM ' + esc(v) + '</b>' : strip(v);
+    if (k === 'MASA_BERLAKU_SIM') return pill(x.simWarna, x.simTeks);
+    if (k === 'STATUS_AKUN') return pill(x.aktif ? 'ok' : 'abu', x.aktif ? 'Aktif' : 'Nonaktif');
+    return strip(v);
+  }
+
   function barisDriver(x, adaCek) {
     return '<tr><td><b>' + esc(x.nama) + '</b><small>' + esc(x.id) + (x.hp ? ' &bull; ' + esc(x.hp) : '') + '</small></td>' +
-      '<td>' + (x.jenisSim ? '<b>SIM ' + esc(x.jenisSim) + '</b>' : '<span class="md-abu">-</span>') + '<small>' + pill(x.simWarna, x.simTeks) + '</small></td>' +
-      '<td>' + (x.pengalaman ? esc(x.pengalaman) + ' Tahun' : '<span class="md-abu">-</span>') + '</td>' +
-      '<td class="md-teks">' + strip(x.rute) + '</td>' +
-      '<td class="md-teks">' + strip(x.sertifikasi) + '</td>' +
+      kolomDB().map(k => '<td class="md-teks">' + selDB(x, k) + '</td>').join('') +
       '<td>' + pill(x.warna, x.label) + (x.tugas ? '<small class="md-teks">' + esc(x.tugas) + '</small>' : '') + '</td>' +
       (adaCek ? '<td>' + pill(x.cek.warna, x.cek.label) + (x.cek.detail ? '<small class="md-teks">' + esc(x.cek.detail) + '</small>' : '') + '</td>' : '') +
       '<td class="tengah"><button class="btn sekunder kecil" data-aksi="edit" data-id="' + esc(x.id) + '">Edit</button></td></tr>';
@@ -102,8 +114,8 @@
     q('#md-cek-info').hidden = mobil || !cek;
     if (cek) q('#md-cek-info').textContent = 'Pada ' + cek.label + ': ' + cek.bebas + ' dari ' + data.driver.length + ' driver tersedia.';
 
-    const kolom = mobil ? KOLOM_MOBIL : (cek ? KOLOM_DRIVER.concat(['Ketersediaan', 'Aksi']) : KOLOM_DRIVER.concat(['Aksi']));
-    q('#md-thead').innerHTML = '<tr>' + kolom.map(k => '<th' + (k === 'Aksi' || k === 'Kapasitas' ? ' class="tengah"' : '') + '>' + k + '</th>').join('') + '</tr>';
+    const kolom = mobil ? KOLOM_MOBIL : ['Driver'].concat(kolomDB().map(judul), ['Status Sekarang'], cek ? ['Ketersediaan'] : [], ['Aksi']);
+    q('#md-thead').innerHTML = '<tr>' + kolom.map(k => '<th' + (k === 'Aksi' || k === 'Kapasitas' ? ' class="tengah"' : '') + '>' + esc(k) + '</th>').join('') + '</tr>';
 
     const kata = cari.trim().toLowerCase();
     const list = semua.filter(x => {
@@ -112,7 +124,7 @@
           : saring === 'bebas' ? (x.cek && x.cek.kode === 'bebas')
           : saring === 'tidak' ? (x.cek && x.cek.kode !== 'bebas')
           : x.kode === saring);
-      const teks = (mobil ? [x.jenis, x.plat, x.asal, x.driverTetap, x.id] : [x.nama, x.hp, x.jenisSim, x.rute, x.sertifikasi, x.id]).join(' ').toLowerCase();
+      const teks = (mobil ? [x.jenis, x.plat, x.asal, x.driverTetap, x.id] : [x.nama, x.hp, x.id].concat(Object.values(isiDB(x.id)))).join(' ').toLowerCase();
       return cocokStatus && (!kata || teks.indexOf(kata) !== -1);
     });
     if (!mobil && cek) list.sort((a, c) => (a.cek.kode === 'bebas' ? 0 : 1) - (c.cek.kode === 'bebas' ? 0 : 1));   // yang tersedia di atas
@@ -140,7 +152,7 @@
   const sel = (id, arr, cur) => '<div class="md-pilih"><select id="md-f-' + id + '">' + opt(arr, cur) + '</select>' + ikon('chevron') + '</div>';
   const inp = (id, tipe, nilai, ekstra) => '<input id="md-f-' + id + '" type="' + tipe + '" value="' + esc(nilai) + '" ' + (ekstra || '') + '>';
   const fld = (id, label, isi, penuh) => '<div class="md-f' + (penuh ? ' penuh' : '') + '"><label class="md-lbl" for="md-f-' + id + '">' + label + '</label>' + isi + '</div>';
-  const v = id => { const e = q('#md-f-' + id); return e ? e.value : ''; };
+  const v = id => { const e = q('[id="md-f-' + id + '"]'); return e ? e.value : ''; };
 
   function bodyMobil(x) {
     const status = STATUS_MOBIL.slice();
@@ -158,20 +170,28 @@
       fld('ket', 'Keterangan', '<textarea id="md-f-ket" maxlength="200" placeholder="Opsional, mis. alasan perawatan">' + esc(x.keterangan) + '</textarea>', true) + '</div>';
   }
 
+  // Satu isian untuk tiap kolom sheet; kolom baru otomatis jadi isian teks
+  function isianDB(x, k) {
+    let cur = isiDB(x.id)[k] || '';
+    const pilihan = daftar => {
+      if (cur && !daftar.some(d => d[0] === cur)) daftar.push([cur, cur]);
+      return sel('db-' + k, daftar, cur);
+    };
+    let isi;
+    if (k === 'JENIS_DRIVER') isi = pilihan([['', 'Pilih jenis driver'], ['Tetap', 'Tetap'], ['Pengganti', 'Pengganti']]);
+    else if (k === 'JENIS_SIM') isi = pilihan([['', 'Pilih jenis SIM']].concat(JENIS_SIM.map(s => [s, 'SIM ' + s])));
+    else if (k === 'STATUS_AKUN') { cur = x.aktif === false ? 'Tidak' : 'Ya'; isi = pilihan([['Ya', 'Aktif'], ['Tidak', 'Nonaktif']]); }
+    else if (k === 'MASA_BERLAKU_SIM') isi = inp('db-' + k, 'date', cur);
+    else isi = inp('db-' + k, 'text', cur, 'maxlength="200"');
+    return fld('db-' + k, esc(judul(k)), isi);
+  }
+
   function bodyDriver(x, baru) {
-    const sims = JENIS_SIM.slice();
-    if (x.jenisSim && sims.indexOf(x.jenisSim) === -1) sims.push(x.jenisSim);
     const calon = data.calonDriver || [];
     const pengguna = !baru ? fld('x', 'Pengguna', '<div class="md-baca">' + esc(x.nama) + ' (' + esc(x.id) + ')</div>', true)
       : (calon.length ? fld('pengguna', 'Pengguna', sel('pengguna', calon.map(c => [c.id, c.nama + (c.hp ? ' - ' + c.hp : '')]), ''), true)
-        : '<div class="md-f penuh"><div class="info" style="margin-top:12px">Belum ada pengguna berperan Driver yang belum terdaftar. Tambahkan dulu akunnya di menu Pengguna.</div></div>');
-    return '<div class="md-grid">' + pengguna +
-      fld('sim', 'Jenis SIM', sel('sim', [['', 'Pilih jenis SIM']].concat(sims.map(s => [s, 'SIM ' + s])), x.jenisSim || '')) +
-      fld('exp', 'Masa Berlaku SIM', inp('exp', 'date', x.masaSim || '')) +
-      fld('peng', 'Pengalaman (Tahun)', inp('peng', 'number', x.pengalaman || '', 'min="0" max="60"')) +
-      fld('aktif', 'Status Akun', sel('aktif', [['1', 'Aktif'], ['0', 'Nonaktif']], x.aktif === false ? '0' : '1')) +
-      fld('rute', 'Rute Dikuasai', inp('rute', 'text', x.rute, 'maxlength="200" placeholder="Contoh: Malang, Surabaya, Probolinggo"'), true) +
-      fld('sert', 'Sertifikasi', inp('sert', 'text', x.sertifikasi, 'maxlength="200" placeholder="Contoh: Defensive Driving"'), true) + '</div>';
+        : '<div class="md-f penuh"><div class="info" style="margin-top:12px">Semua pengguna berperan Driver sudah terdaftar. Untuk mengubah datanya, klik Edit. Untuk driver baru, tambahkan dulu akunnya di menu Pengguna.</div></div>');
+    return '<div class="md-grid">' + pengguna + kolomDB().map(k => isianDB(x, k)).join('') + '</div>';
   }
 
   function bukaForm(jenis, id) {
@@ -183,8 +203,11 @@
     form = mobil
       ? { fn: 'adminSimpanMobil', ambil: () => ({ id: id || '', jenis: v('jenis'), plat: v('plat'), kapasitas: v('kapasitas'), asal: v('asal'), km: v('km'),
                                                  idDriverTetap: v('tetap'), status: v('status'), keterangan: v('ket') }) }
-      : { fn: 'adminSimpanDriver', ambil: () => ({ id: id || '', idPengguna: baru ? v('pengguna') : x.idPengguna, jenisSim: v('sim'), masaSim: v('exp'),
-                                                  pengalaman: v('peng'), aktif: v('aktif') === '1', rute: v('rute'), sertifikasi: v('sert') }) };
+      : { fn: 'adminSimpanDriverDB', ambil: () => {
+            const nilai = {};
+            kolomDB().forEach(k => { nilai[k] = v('db-' + k); });
+            return { id: id || '', idPengguna: baru ? v('pengguna') : x.idPengguna, nilai: nilai };
+          } };
     q('#md-kotak').innerHTML =
       '<div class="md-mh"><h3>' + (baru ? 'Tambah ' : 'Edit ') + (mobil ? 'Mobil' : 'Driver') + '</h3>' +
         '<button class="md-x" data-aksi="tutup" aria-label="Tutup">' + ikon('close') + '</button></div>' +

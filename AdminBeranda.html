@@ -1,5 +1,39 @@
 <style>
-#h-beranda{display:grid;gap:18px}
+#h-beranda{display:grid;gap:18px;grid-template-columns:minmax(0,1fr)}
+/* ---- banner sapaan + peringatan H-1 (gaya sama dengan portal Driver) ---- */
+.bn{position:relative;overflow:hidden;display:flex;gap:20px;justify-content:space-between;align-items:center;flex-wrap:wrap;color:#fff;border-radius:20px;padding:28px 32px;background:linear-gradient(120deg,var(--navy) 0%,#0B6A8F 70%,#12839F 100%);box-shadow:0 10px 30px rgba(10,61,92,.22);animation:bn-masuk .4s ease-out both}
+.bn::before{content:"";position:absolute;right:-60px;top:-90px;width:260px;height:260px;border-radius:50%;background:rgba(255,230,0,.16)}
+.bn::after{content:"";position:absolute;right:140px;bottom:-110px;width:220px;height:220px;border-radius:50%;background:rgba(255,255,255,.07)}
+.bn>*{position:relative;z-index:1}
+.bn-sapa{flex:1 1 260px;min-width:0}
+.bn h1{font-size:26px;font-weight:800;margin-bottom:8px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;overflow-wrap:anywhere}
+.bn p{opacity:.88;margin-top:6px}
+.bn-pil{display:inline-flex;align-items:center;gap:6px;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.35);border-radius:99px;padding:4px 14px;font-size:12px;font-weight:700}
+.bn-pil::before{content:"";width:7px;height:7px;border-radius:50%;background:#4ADE80;box-shadow:0 0 0 3px rgba(74,222,128,.25)}
+.bn-kotak{flex:0 1 430px;min-width:0;background:#fff;color:var(--teks);border-radius:18px;padding:18px;box-shadow:0 14px 34px rgba(5,30,50,.28)}
+.bn-kotak>small{display:flex;align-items:center;gap:10px;color:#475569;font-size:13px;font-weight:700}
+.bn-kotak>small svg.i{width:34px;height:34px;padding:8px;border-radius:11px;background:#E0F2FE;color:var(--biru)}
+.bn-kotak.awas>small{color:#9A3412}
+.bn-kotak.awas>small svg.i{background:#FFEDD5;color:#C2410C;animation:bn-goyang 2.4s ease-in-out infinite}
+.bn-kotak .bn-judul{display:block;font-size:19px;line-height:1.3;margin:10px 0 2px;color:var(--teks);opacity:1}
+.bn-ket{display:block;font-size:14px;color:#475569}
+.bn-list{display:grid;gap:8px;margin-top:12px;grid-template-columns:minmax(0,1fr)}
+.bn-item{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:1px solid #E2E8F0;border-radius:12px;padding:11px 13px;background:#F8FAFC;color:var(--teks);font:inherit;cursor:pointer;transition:background .15s,border-color .15s,transform .15s}
+.bn-item:hover{background:#EEF6FF;border-color:#93C5FD;transform:translateY(-1px)}
+.bn-item span{flex:1;min-width:0}
+.bn-item b,.bn-item small{display:block;overflow-wrap:anywhere}
+.bn-item b{font-size:15px;line-height:1.35}.bn-item small{font-size:13px;color:#475569;margin-top:2px}
+.bn-item em{flex:none;font-style:normal;font-size:12.5px;font-weight:800;padding:5px 11px;border-radius:99px;background:#FFEDD5;color:#9A3412}
+.bn-item em.lewat{background:#FEE2E2;color:#991B1B}
+.bn-semua{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin-top:12px;border:0;border-radius:12px;padding:12px;background:var(--navy);color:#fff;font:inherit;font-size:14px;font-weight:700;cursor:pointer;transition:filter .15s,transform .12s}
+.bn-semua:hover{filter:brightness(1.18)}
+.bn-semua:active{transform:scale(.98)}
+.bn-semua svg.i{width:17px;height:17px;transition:transform .2s}
+.bn-semua:hover svg.i{transform:translateX(4px)}
+@media (max-width:480px){.bn-item{flex-wrap:wrap;gap:8px}.bn-item span{flex-basis:100%}}
+@keyframes bn-masuk{from{opacity:0;transform:translateY(10px)}}
+@keyframes bn-goyang{0%,70%,100%{transform:none}75%,85%{transform:rotate(14deg)}80%,90%{transform:rotate(-14deg)}}
+@media (max-width:760px){.bn{padding:20px;gap:14px}.bn h1{font-size:21px}.bn-sapa{flex-basis:100%}.bn-kotak{flex:1 1 100%}}
 #h-beranda .info{margin:0}
 /* kartu statistik */
 .stat-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
@@ -142,6 +176,17 @@ table.tbl{width:100%;border-collapse:collapse}
   <button class="btn sekunder" id="b-ulang" data-aksi="ulang">Coba lagi</button>
 </div>
 
+<section class="bn">
+  <div class="bn-sapa">
+    <h1><span id="bn-halo">Halo</span><span class="bn-pil">Admin</span></h1>
+    <p>Kelola pengajuan, armada, dan driver hari ini.</p>
+  </div>
+  <div class="bn-kotak" id="bn-kotak" aria-live="polite">
+    <small><svg class="i"><use href="#bell"/></svg>Peringatan H-1</small>
+    <b class="bn-judul">Memuat data...</b>
+  </div>
+</section>
+
 <section class="stat-grid">
   <button class="stat-card" data-aksi="menunggu">
     <div class="stat-label">Pengajuan Menunggu Persetujuan</div>
@@ -168,7 +213,7 @@ table.tbl{width:100%;border-collapse:collapse}
 
 <section class="kartu">
   <div class="tb-kepala">
-    <b>Riwayat Pengajuan dan Perjalanan <span class="pill tunggu" id="t-badge">0 Menunggu Konfirmasi</span></b>
+    <b>Pengajuan Aktif<span class="pill tunggu" id="t-badge">0 Menunggu Konfirmasi</span></b>
     <div class="tabs" id="t-tabs">
       <button class="tab aktif" data-aksi="filter" data-f="semua">Semua (0)</button>
       <button class="tab" data-aksi="filter" data-f="hariini">Hari Ini (0)</button>
