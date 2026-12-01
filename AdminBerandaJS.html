@@ -31,11 +31,20 @@
   #h-beranda .dt-kiri { margin-right: auto; }
   #h-beranda .dt-aksi { display: flex; gap: 8px; margin-left: auto; }
   #h-beranda .dt-aksi .btn { flex: none; width: auto; }
+  #h-beranda .dt-aksi { flex-wrap: wrap; justify-content: flex-end; }
+  #h-beranda .dt-orang { flex-wrap: wrap; }
+  #h-beranda .dt-orang span { flex: 1 1 150px; }
+  .btn.wa { background: #15803D; color: #fff; text-decoration: none; padding: 10px 14px; font-size: 13px; border-radius: 10px; }
+  .btn.wa:hover { filter: brightness(1.1); }
+  .btn.wa svg { width: 17px; height: 17px; flex: none; }
+  #h-beranda .dt-tanpa { color: #718096; font-size: 12px; }
+  #h-beranda .tb-lagi { display: block; margin: 12px auto 0; }
 </style>
 <script>
 (function () {
   const R = $('#h-beranda'), q = s => $(s, R);
-  let terakhir, tabel = [], filterAktif = 'semua', modalAktif = '', pending = [], presel = null, opsi = null, mobilItems = [], dlgSelesai = null;
+  const BATAS = 15;
+  let batas = BATAS, terakhir, tabel = [], filterAktif = 'semua', modalAktif = '', pending = [], presel = null, opsi = null, mobilItems = [], dlgSelesai = null;
 
   const km = v => {
     const n = Number(String(v == null ? '' : v).replace(/[^0-9.]/g, ''));
@@ -67,7 +76,22 @@ function render(d) {
   q('#s-tersedia').textContent = angka(s.tersedia);
   q('#tag-tersedia').textContent = angka(s.tersedia) + ' Siap Ditugaskan';
   q('#t-badge').textContent = s.menunggu + ' Menunggu Konfirmasi';
+  renderBanner(d);
   renderTabel();
+}
+
+function renderBanner(d) {
+  q('#bn-halo').textContent = 'Halo, ' + (d.pengguna.nama || 'Admin');
+  const w = d.peringatan || { jumlah: 0, daftar: [] };
+  const kotak = q('#bn-kotak');
+  kotak.classList.toggle('awas', w.jumlah > 0);
+  kotak.innerHTML = '<small>' + ikon('bell') + 'Peringatan H-1</small>' + (w.jumlah
+    ? '<b class="bn-judul">' + angka(w.jumlah) + ' pengajuan belum disetujui</b><div class="bn-list">' +
+        w.daftar.map(x => '<button type="button" class="bn-item" data-aksi="detail" data-id="' + esc(x.id) + '">' +
+          '<span><b>' + esc(x.nama) + ' &ndash; ' + esc(x.tujuan) + '</b><small>Berangkat ' + esc(x.waktu) + ' WIB</small></span>' +
+          '<em class="' + (x.label === 'Lewat jadwal' ? 'lewat' : '') + '">' + esc(x.label) + '</em></button>').join('') + '</div>' +
+        '<button type="button" class="bn-semua" data-aksi="menunggu">Lihat semua yang menunggu' + ikon('arrow') + '</button>'
+    : '<b class="bn-judul">Aman, tidak ada yang mepet</b><span class="bn-ket">Semua pengajuan sampai besok sudah diputuskan.</span>');
 }
 
 function galat(pesan, kode) {
@@ -78,6 +102,7 @@ function galat(pesan, kode) {
   q('#b-galat-teks').textContent = pesan || 'Tidak dapat terhubung ke server.';
   q('#b-galat').hidden = false;
   if (!terakhir) {
+    q('#bn-kotak .bn-judul').textContent = 'Data belum dapat dimuat';
     q('#t-body').innerHTML = '<tr class="tb-kosong"><td colspan="6">Data belum dapat dimuat. Periksa koneksi, lalu coba lagi.</td></tr>';
   }
 }
@@ -97,13 +122,14 @@ function galat(pesan, kode) {
   tab[1].firstChild.textContent = 'Hari Ini (' + hariIni + ')';
   tab[2].firstChild.textContent = 'Mendesak (' + mendesak + ')';
   tab[2].querySelector('.titik').hidden = !mendesak;
+  tab.forEach(t => t.classList.toggle('aktif', t.dataset.f === filterAktif));
 
     const list = tabel.filter(p => filterAktif === 'hariini' ? p.hariIni : filterAktif === 'mendesak' ? p.mendesak : true);
-    q('#t-body').innerHTML = list.length ? list.map(p => {
+    q('#t-body').innerHTML = list.length ? list.slice(0, batas).map(p => {
       const aksi = p.bisaDiproses
-        ? '<button class="btn utama kecil" data-aksi="proses" data-id="' + esc(p.id) + '">' + ikon('user') + 'Proses</button>' +
+        ? (p.lewat ? '<span class="cat">Jadwal lewat</span>' : '<button class="btn utama kecil" data-aksi="proses" data-id="' + esc(p.id) + '">' + ikon('user') + 'Proses</button>') +
           '<button class="btn tolak kecil" data-aksi="tolak" data-id="' + esc(p.id) + '">Tolak</button>'
-        : '<span class="cat">Sudah diproses</span>';
+        : '<button class="btn sekunder kecil" data-aksi="detail" data-id="' + esc(p.id) + '">Kelola</button>';
       return '<tr class="bisa-klik ' + (p.mendesak ? 'mendesak' : '') + '" data-aksi="detail" data-id="' + esc(p.id) + '" title="Klik untuk melihat detail">' +
         '<td class="nama"><b>' + esc(p.nama) + '</b>' + (p.hp ? '<small>' + esc(p.hp) + '</small>' : '') +
           '<span class="pill ' + (p.status === 'Disetujui' ? '' : 'tunggu') + '">' + esc(p.status) + '</span></td>' +
@@ -113,7 +139,11 @@ function galat(pesan, kode) {
         '<td class="tengah"><span class="pill">' + esc(p.penumpang) + ' Orang</span></td>' +
         '<td><div class="aksi">' + aksi + '</div></td></tr>';
     }).join('') : '<tr class="tb-kosong"><td colspan="6">Tidak ada pengajuan.</td></tr>';
-    q('#t-info').textContent = 'Menampilkan ' + list.length + ' permohonan antrean';
+    const tampil = Math.min(batas, list.length);
+    q('#t-info').textContent = 'Menampilkan ' + tampil + ' dari ' + list.length + ' permohonan antrean';
+    if (list.length > tampil) {
+      q('#t-body').insertAdjacentHTML('beforeend', '<tr><td colspan="6"><button class="btn sekunder kecil tb-lagi" data-aksi="lagi">Tampilkan ' + Math.min(BATAS, list.length - tampil) + ' lagi</button></td></tr>');
+    }
   }
 
   // ---------------- Pop-up besar ----------------
@@ -180,7 +210,7 @@ function galat(pesan, kode) {
         '<div class="da-item-top"><span class="da-idchip">' + esc(p.id) + '</span><b>' + esc(p.nama) + '</b><span class="da-bag">' + esc(p.bagian) + '</span>' + (p.mendesak ? '<span class="pill merah">Mendesak</span>' : '') + '</div>' +
         '<div class="da-item-meta"><span>' + ikon('pin') + '<b>' + esc(p.tujuan) + '</b> <span class="mut">(' + esc(p.keperluan) + ')</span></span><span class="sep"></span>' +
           '<span>' + ikon('clock') + esc(p.rentang) + '</span><span class="sep"></span><span>' + esc(p.penumpang) + ' Penumpang</span></div></div>' +
-      '<div class="da-item-act"><button class="btn utama kecil" data-aksi="proses" data-id="' + esc(p.id) + '">' + ikon('user') + 'Alokasikan Mobil</button>' +
+      '<div class="da-item-act">' + (p.lewat ? '<span class="cat">Jadwal lewat</span>' : '<button class="btn utama kecil" data-aksi="proses" data-id="' + esc(p.id) + '">' + ikon('user') + 'Alokasikan Mobil</button>') +
         '<button class="btn tolak kecil" data-aksi="tolak" data-id="' + esc(p.id) + '">Tolak</button></div></div>'
     ).join('') : '<div class="da-kosong">Tidak ada pengajuan yang menunggu persetujuan.</div>';
     popup(shell({ ikon: PEND.ikon, warna: PEND.warna, judul: PEND.judul, badge: pending.length + ' Antrean', badgeCls: 'merah', sub: PEND.sub,
@@ -204,13 +234,22 @@ function galat(pesan, kode) {
       '<div class="r3"><span>' + esc(b.tanggal) + ' &bull; ' + esc(b.jam) + '</span><b>' + esc(b.penumpang) + ' Pax</b></div></div>' +
       '<label class="lbl" for="sel-mobil">Pilih Mobil</label><div class="pilih"><select id="sel-mobil">' + optM + '</select>' + ikon('chevron') + '</div>' +
       '<label class="lbl" for="sel-driver">Pilih Driver</label><div class="pilih"><select id="sel-driver">' + optD + '</select>' + ikon('chevron') + '</div>' +
-      '<button class="btn utama penuh" id="btn-setuju" data-aksi="setuju"' + (opsi.mobil.length && opsi.driver.length ? '' : ' disabled') + '>' + ikon('check') + 'Setujui dan Tugaskan</button>';
-    popup(shell({ ikon: PEND.ikon, warna: PEND.warna, judul: PEND.judul, badge: pending.length ? pending.length + ' Antrean' : '', badgeCls: 'merah', sub: PEND.sub, galat: pesanGalat, body: body }));
+      '<button class="btn utama penuh" id="btn-setuju" data-aksi="setuju"' + (opsi.mobil.length && opsi.driver.length ? '' : ' disabled') + '>' + ikon('check') + (opsi.ubah ? 'Simpan Penggantian' : 'Setujui dan Tugaskan') + '</button>';
+    popup(shell({ ikon: PEND.ikon, warna: PEND.warna, judul: opsi.ubah ? 'Ganti Mobil / Driver' : PEND.judul, badge: !opsi.ubah && pending.length ? pending.length + ' Antrean' : '', badgeCls: 'merah', sub: opsi.ubah ? b.id : PEND.sub, galat: pesanGalat, body: body }));
+    if (opsi.ubah) {   // pilihan awal = penugasan sekarang (bila masih tersedia)
+      pilihNilai('#sel-mobil', opsi.idMobil); pilihNilai('#sel-driver', opsi.idDriver);
+      return;
+    }
     if (presel) {
       const sel = q('#sel-mobil'), ada = Array.prototype.some.call(sel.options, (o, i) => o.value === presel.id && (sel.selectedIndex = i, true));
       if (!ada) toast('Unit ' + presel.plat + ' tidak tersedia pada jadwal pengajuan ini.');
     }
     gantiMobil();
+  }
+
+  function pilihNilai(sel, nilai) {
+    const s = q(sel);
+    for (let i = 0; i < s.options.length; i++) if (s.options[i].value === nilai) { s.selectedIndex = i; return; }
   }
 
   // Driver tetap unit otomatis terpilih
@@ -224,13 +263,22 @@ function galat(pesan, kode) {
   async function setujui() {
     const b = opsi.booking, sm = q('#sel-mobil'), sd = q('#sel-driver');
     if (!sm.value || !sd.value) { toast('Pilih mobil dan driver terlebih dahulu.'); return; }
-    const ya = await dialog({ judul: 'Setujui dan tugaskan?', labelYa: 'Ya, setujui', labelBatal: 'Periksa lagi',
+    const ubah = opsi.ubah, driverLama = opsi.idDriver;
+    if (ubah && sm.value === opsi.idMobil && sd.value === driverLama) { toast('Belum ada yang diganti.'); return; }
+    const lama = ubah ? semua.filter(x => x.id === b.id)[0] : null;
+    const ya = await dialog({ judul: ubah ? 'Simpan penggantian?' : 'Setujui dan tugaskan?', labelYa: ubah ? 'Ya, ganti' : 'Ya, setujui', labelBatal: 'Periksa lagi',
       html: rinci([['Pemohon', b.nama], ['Tujuan', b.tujuan], ['Jadwal', b.rentang], ['Mobil', sm.options[sm.selectedIndex].text], ['Driver', sd.options[sd.selectedIndex].text]]) });
     if (!ya) return;
     const tombol = q('#btn-setuju'); tombol.disabled = true; tombol.textContent = 'Menyimpan...';
     try {
-      const r = await kirim('adminSetujuiPengajuan', b.id, sm.value, sd.value);
+      const r = await kirim(ubah ? 'adminUbahPenugasan' : 'adminSetujuiPengajuan', b.id, sm.value, sd.value);
       toast(r.pesan); tutup(); muat(true);
+      await bukaDetail(b.id);   // langsung ke detail, tombol WhatsApp ada di sana
+      if (ubah && sd.value !== driverLama && lama && waNomor(lama.hpDriver)) {
+        dialog({ judul: 'Kabari driver sebelumnya', labelYa: 'Tutup',
+          html: '<p class="cat" style="margin-bottom:12px">' + esc(lama.driver) + ' tidak lagi bertugas untuk pengajuan ini.</p>' +
+            tombolWa(lama.hpDriver, 'Halo Bapak/Ibu ' + lama.driver + ',\ntugas ke ' + b.tujuan + ' pada ' + b.tanggal + ', ' + b.jam + ' *DIALIHKAN* ke driver lain.\n\nTerima kasih.', 'WhatsApp ' + lama.driver) });
+      }
     } catch (e) {
       if (e.kode === 'SESI') { tutup(); galat(e.message, e.kode); return; }
       await bukaAssign(b.id, e.message); muat(true);   // muat ulang pilihan, tampilkan alasan gagal
@@ -244,14 +292,72 @@ function galat(pesan, kode) {
     if (!alasan) return;
     try {
       const r = await kirim('adminTolakPengajuan', id, alasan);
-      toast(r.pesan); muat(true);
-      if (modalAktif === 'pending' || modalAktif === 'assign') bukaPengajuan();
-      else if (modalAktif === 'semua') bukaSemua();
-      else if (modalAktif === 'detail') tutup();
+      toast(r.pesan); tutup(); muat(true);
+      await bukaDetail(id);   // tombol WhatsApp untuk mengabari pemohon ada di detail
     } catch (e) {
       if (e.kode === 'SESI') { tutup(); galat(e.message, e.kode); return; }
       toast(e.message); muat(true);
     }
+  }
+
+  // ---------------- Batalkan yang sudah disetujui ----------------
+  async function batalkan(id) {
+    const p = semua.filter(x => x.id === id)[0] || { nama: '', tujuan: '' };
+    const alasan = await dialog({ judul: 'Batalkan pengajuan ini?', html: rinci([['Pemohon', p.nama], ['Tujuan', p.tujuan]]),
+      input: 'Alasan pembatalan (wajib)', labelYa: 'Ya, batalkan', labelBatal: 'Kembali', bahaya: true });
+    if (!alasan) return;
+    try {
+      const r = await kirim('adminBatalkanPengajuan', id, alasan);
+      toast(r.pesan); tutup(); muat(true);
+      await bukaDetail(id);
+    } catch (e) {
+      if (e.kode === 'SESI') { tutup(); galat(e.message, e.kode); return; }
+      toast(e.message); muat(true);
+    }
+  }
+
+  // ---------------- WhatsApp ----------------
+  // 0812..., 812..., +62 812... semuanya dijadikan 62812...
+  function waNomor(hp) {
+    let n = String(hp || '').replace(/\D/g, '');
+    if (n.indexOf('620') === 0) n = '62' + n.slice(3);
+    else if (n.charAt(0) === '0') n = '62' + n.slice(1);
+    else if (n.charAt(0) === '8') n = '62' + n;
+    return /^62\d{8,13}$/.test(n) ? n : '';
+  }
+  const IKON_WA = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21l1.7-5A8.5 8.5 0 1 1 8 19.3z"/><path d="M9 9c0 3 3 6 6 6l1-1.5-2-1-1 1c-1-.4-2.1-1.5-2.5-2.5l1-1-1-2z"/></svg>';
+  function tombolWa(hp, pesan, label) {
+    const n = waNomor(hp);
+    return n ? '<a class="btn wa" target="_blank" rel="noopener" href="https://wa.me/' + n + (pesan ? '?text=' + encodeURIComponent(pesan) : '') + '">' + IKON_WA + esc(label) + '</a>'
+             : '<span class="dt-tanpa">No. HP belum diisi</span>';
+  }
+  // Pesan singkat berisi hasil keputusan saja. Status lain: chat dibuka tanpa teks.
+  function pesanWa(p, keDriver) {
+    const hp0 = h => String(h || '').replace(/^8/, '08');   // angka di sheet sering kehilangan 0 depan
+    const sapa = 'Halo Bapak/Ibu ' + (keDriver ? p.driver : p.nama) + ',\n';
+    const jadwal = '\n\nTujuan: ' + p.tujuan + '\nJadwal: ' + p.tanggal + ', ' + p.jam;
+    const tutupPesan = '\n\nTerima kasih.';
+
+    if (p.kode === 'disetujui') {
+      if (keDriver) {
+        return sapa + 'Anda mendapat tugas perjalanan dinas.' + jadwal + '\nMobil: ' + p.mobil +
+          '\nPemohon: ' + p.nama + (p.hp ? ' (' + hp0(p.hp) + ')' : '') + tutupPesan;
+      }
+      return sapa + 'pengajuan kendaraan Anda *DITERIMA*.' + jadwal + '\nMobil: ' + p.mobil +
+        '\nDriver: ' + p.driver + (p.hpDriver ? ' (' + hp0(p.hpDriver) + ')' : '') + tutupPesan;
+    }
+    if (p.kode === 'ditolak') {
+      return sapa + 'pengajuan kendaraan Anda *DITOLAK*.' + jadwal + (p.alasanTolak ? '\nAlasan: ' + p.alasanTolak : '') + tutupPesan;
+    }
+    if (p.kode === 'dibatalkan') {
+      return sapa + (keDriver ? 'tugas perjalanan berikut' : 'peminjaman kendaraan Anda') + ' *DIBATALKAN*.' + jadwal +
+        (p.alasanBatal ? '\nAlasan: ' + p.alasanBatal.replace(/^dibatalkan admin:\s*/i, '') : '') + tutupPesan;
+    }
+    return '';
+  }
+  function orang(nama, ket, peran, hp, pesan) {
+    return '<div class="dt-orang"><i>' + esc((nama || '?').trim().charAt(0).toUpperCase()) + '</i><span><b>' + esc(nama) + '</b><small>' + esc(peran + (ket ? ' \u2022 ' + ket : '')) + '</small></span>' +
+      tombolWa(hp, pesan, 'WhatsApp') + '</div>';
   }
 
   // ---------------- Mobil tersedia ----------------
@@ -285,8 +391,7 @@ function galat(pesan, kode) {
         (m.driverTetap ? '<div class="da-kv"><span>Driver Tetap:</span><b>' + esc(m.driverTetap) + '</b></div>' : '') + '</div></div></div>'
     ).join('') : '<div class="da-kosong">Tidak ada unit yang tersedia untuk filter ini.</div>';
     const foot = '<span class="da-fnote"><b>' + r.poolReady + ' kendaraan siap jalan</b>, ' + r.poolTidak + ' unit tidak tersedia (perawatan dll.)</span>' +
-      '<button class="btn sekunder kecil" data-aksi="tutup">Tutup</button>' +
-      '<button class="btn utama kecil" data-aksi="booking-baru">' + ikon('plus') + 'Jadwalkan Booking Baru</button>';
+      '<button class="btn sekunder kecil" data-aksi="tutup">Tutup</button>';
     popup(shell({ ikon: 'check', warna: 'ic-hijau', judul: 'Daftar Mobil Tersedia', badge: r.poolReady + ' Unit Siap Operasional', badgeCls: 'hijau',
                   sub: 'Cek ketersediaan jadwal mobil tersedia di PLN UP3 Malang dan penugasan dinas', tab: 'Mobil Tersedia (' + mobilItems.length + ')', tabIkon: 'check', body: filter + kartu, foot: foot }));
   }
@@ -336,7 +441,6 @@ function galat(pesan, kode) {
           '<div class="da-kv"><span>Speedometer Awal:</span><b>' + esc(km(j.kmAwal)) + (j.kmAwal ? ikon('check') : '') + '</b></div></div></div></div>'
       ).join('') : '<div class="da-kosong">Tidak ada kendaraan yang sedang berjalan.</div>';
       const foot = '<span class="da-fnote">' + ikon('refresh') + 'Data diperbarui setiap pop-up dibuka</span>' +
-        '<button class="btn utama kecil" data-aksi="peta">' + ikon('map') + 'Buka Monitoring Peta</button>' +
         '<button class="btn sekunder kecil" data-aksi="tutup">Tutup</button>';
       popup(shell({ ikon: c.ikon, warna: c.warna, judul: c.judul, badge: list.length + ' Kendaraan di Lapangan', sub: c.sub, tab: 'Mobil Sedang Jalan (' + list.length + ')', tabIkon: 'car', body: kartu, foot: foot }));
     } catch (e) { gagalMuat(e); }
@@ -375,7 +479,8 @@ function galat(pesan, kode) {
     q('#sm-list').innerHTML = list.length ? list.map(p =>
       '<div class="da-item bisa-klik" data-aksi="detail" data-id="' + esc(p.id) + '"><div class="da-item-main">' +
         '<div class="da-item-top"><span class="da-idchip">' + esc(p.id) + '</span><b>' + esc(p.nama) + '</b><span class="da-bag">' + esc(p.bagian) + '</span>' + pil(p) + '</div>' +
-        '<div class="da-item-meta"><span>' + ikon('pin') + '<b>' + esc(p.tujuan) + '</b></span><span class="sep"></span><span>' + ikon('clock') + esc(p.rentang) + '</span></div></div></div>'
+        '<div class="da-item-meta"><span>' + ikon('pin') + '<b>' + esc(p.tujuan) + '</b></span><span class="sep"></span><span>' + ikon('clock') + esc(p.rentang) + '</span></div>' +
+        (p.kode === 'dibatalkan' && p.alasanBatal ? '<div class="cat" style="margin-top:6px">' + (p.otomatis ? 'Otomatis oleh sistem: ' : 'Alasan: ') + esc(p.alasanBatal) + '</div>' : '') + '</div></div>'
     ).join('') : '<div class="da-kosong">Tidak ada pengajuan yang cocok.</div>';
   }
 
@@ -401,21 +506,23 @@ function galat(pesan, kode) {
   const info = (ik, label, nilai) => '<div>' + ikon(ik) + '<span><small>' + label + '</small><b>' + esc(nilai) + '</b></span></div>';
 
   function renderDetail(p) {
-    const awal = (p.nama || '?').trim().charAt(0).toUpperCase();
     const body =
       '<div class="dt-hero"><small>Tujuan</small><h2>' + esc(p.tujuan || '-') + '</h2>' + (p.keperluan ? '<p>' + esc(p.keperluan) + '</p>' : '') +
         '<div class="dt-info">' + info('calendar', 'Tanggal', p.tanggal) + info('clock', 'Jam', p.jam) + info('users', 'Penumpang', p.penumpang + ' Orang') + '</div></div>' +
-      '<div class="dt-orang"><i>' + esc(awal) + '</i><span><b>' + esc(p.nama) + '</b><small>' + esc([p.bagian, p.hp].filter(Boolean).join(' \u2022 ')) + '</small></span><em>Pemohon</em></div>' +
+      orang(p.nama, [p.bagian, p.hp].filter(Boolean).join(' \u2022 '), 'Pemohon', p.hp, pesanWa(p, false)) +
+      (p.driver ? orang(p.driver, p.hpDriver, 'Driver', p.hpDriver, pesanWa(p, true)) : '') +
       '<div class="dt-grid">' +
         kartu('car', 'Penugasan', [['Mobil', p.mobil], ['Driver', p.driver], ['No. HP Driver', p.hpDriver]]) +
-        kartu('check', 'Keputusan', [['Waktu', p.diputuskan], ['Oleh', p.admin], ['Alasan ditolak', p.alasanTolak], ['Alasan dibatalkan', p.alasanBatal]]) +
+        kartu('check', 'Keputusan', [['Waktu', p.diputuskan], ['Oleh', p.admin], ['Alasan ditolak', p.alasanTolak], ['Dibatalkan oleh', p.otomatis ? 'Sistem (otomatis)' : ''], ['Alasan dibatalkan', p.alasanBatal]]) +
         kartu('route', 'Realisasi Perjalanan', [['Mulai jalan', p.mulaiJalan], ['Selesai', p.selesaiJalan], ['KM awal', p.kmAwal], ['KM akhir', p.kmAkhir]], true) +
       '</div>' +
       (p.diajukan ? '<div class="dt-catatan">Diajukan pada ' + esc(p.diajukan) + '</div>' : '');
     const foot = (dariSemua ? '<button class="btn sekunder kecil dt-kiri" data-aksi="kembali">Kembali</button>' : '') +
       '<div class="dt-aksi"><button class="btn sekunder kecil" data-aksi="tutup">Tutup</button>' +
+      (p.bisaBatal ? '<button class="btn tolak kecil" data-aksi="batalkan" data-id="' + esc(p.id) + '">Batalkan</button>' : '') +
+      (p.bisaUbah ? '<button class="btn utama kecil" data-aksi="ubah" data-id="' + esc(p.id) + '">' + ikon('car') + 'Ganti Mobil / Driver</button>' : '') +
       (p.bisaDiproses ? '<button class="btn tolak kecil" data-aksi="tolak" data-id="' + esc(p.id) + '">Tolak</button>' +
-        '<button class="btn utama kecil" data-aksi="proses" data-id="' + esc(p.id) + '">' + ikon('user') + 'Proses</button>' : '') + '</div>';
+        (p.lewat ? '' : '<button class="btn utama kecil" data-aksi="proses" data-id="' + esc(p.id) + '">' + ikon('user') + 'Proses</button>') : '') + '</div>';
     popup(shell({ ikon: kepala.ikon, warna: kepala.warna, judul: 'Detail Pengajuan', badge: p.status, badgeCls: WARNA[p.kode] || '', sub: p.id, body: body, foot: foot }));
   }
 
@@ -423,15 +530,16 @@ function galat(pesan, kode) {
   const AKSI = {
     ulang: () => muat(true),
     menunggu: bukaPengajuan, jalan: bukaJalan, tersedia: bukaTersedia,
-    filter: a => { filterAktif = a.dataset.f; renderTabel(); },
+    filter: a => { filterAktif = a.dataset.f; batas = BATAS; renderTabel(); },
+    lagi: () => { batas += BATAS; renderTabel(); },
+    ubah: a => bukaAssign(a.dataset.id), batalkan: a => batalkan(a.dataset.id),
     semua: () => { saring = 'semua'; cari = ''; bukaSemua(); },
     detail: a => bukaDetail(a.dataset.id), kembali: renderSemua,
     saring: a => { saring = a.dataset.k; renderSemua(); },
     proses: a => bukaAssign(a.dataset.id), tolak: a => tolak(a.dataset.id), setuju: setujui,
     tutup: tutup, 'batal-presel': () => { presel = null; renderPengajuan(); },
     cek: () => muatTersedia(q('#f-tgl').value, q('#f-jenis').value),
-    tugaskan: a => tugaskanUnit(a.dataset.i), kalender: a => kalender(a.dataset.i),
-    'booking-baru': () => toast('Fitur Jadwalkan Booking Baru segera hadir')
+    tugaskan: a => tugaskanUnit(a.dataset.i), kalender: a => kalender(a.dataset.i)
   };
 
   function init() {
@@ -538,64 +646,118 @@ function galat(pesan, kode) {
 </script>
 
 <style>
-.akun{cursor:pointer;border-radius:10px;padding:2px 4px}
+.akun{cursor:pointer;border-radius:10px;padding:2px 4px;transition:background .15s}
 .akun:hover{background:var(--bg)}
-.prf-latar{position:fixed;inset:0;z-index:50;background:rgba(15,27,45,.4);opacity:0;visibility:hidden;transition:.25s}
-.prf-panel{position:absolute;top:0;right:0;bottom:0;width:340px;max-width:100%;display:flex;flex-direction:column;background:#fff;box-shadow:-16px 0 40px rgba(15,27,45,.2);transform:translateX(100%);transition:transform .25s}
+.prf-latar{position:fixed;inset:0;z-index:50;background:rgba(10,30,50,.45);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);opacity:0;visibility:hidden;transition:opacity .3s,visibility .3s}
 .prf-latar.buka{opacity:1;visibility:visible}
+.prf-panel{position:absolute;top:12px;right:12px;bottom:12px;width:370px;max-width:calc(100% - 24px);display:flex;flex-direction:column;overflow:hidden;background:#F4F7FD;border-radius:22px;box-shadow:0 24px 60px rgba(10,30,50,.3);transform:translateX(calc(100% + 24px));transition:transform .38s cubic-bezier(.22,1,.36,1)}
 .prf-latar.buka .prf-panel{transform:none}
-.prf-kepala{position:relative;padding:32px 20px 22px;text-align:center;background:var(--navy);color:#fff}
-.prf-foto{width:76px;height:76px;margin:0 auto 12px;border-radius:50%;display:grid;place-items:center;background:var(--kuning);color:var(--navy);font-size:30px;font-weight:800}
-.prf-kepala b{display:block;font-size:18px;margin-bottom:6px;overflow-wrap:anywhere}
-.prf-tutup{position:absolute;top:12px;right:12px;border:0;background:rgba(255,255,255,.15);color:#fff;border-radius:8px;padding:7px;display:grid;cursor:pointer}
-.prf-isi{flex:1;overflow-y:auto;padding:8px 20px}
-.prf-baris{padding:12px 0;border-bottom:1px solid var(--garis)}
-.prf-baris small{display:block;color:var(--abu);font-size:11.5px;margin-bottom:2px}
-.prf-baris span{font-weight:600;overflow-wrap:anywhere}
-.prf-kaki{padding:16px 20px;border-top:1px solid var(--garis)}
+.prf-gulir{flex:1;overflow-y:auto;min-height:0}
+.prf-sampul{position:relative;overflow:hidden;height:112px;background:linear-gradient(120deg,var(--navy) 0%,#0B6A8F 70%,#12839F 100%)}
+.prf-sampul::before{content:"";position:absolute;right:-40px;top:-70px;width:190px;height:190px;border-radius:50%;background:rgba(255,230,0,.2)}
+.prf-sampul::after{content:"";position:absolute;left:30px;bottom:-90px;width:160px;height:160px;border-radius:50%;background:rgba(255,255,255,.09)}
+.prf-tutup{position:absolute;top:14px;right:14px;z-index:2;width:34px;height:34px;border:0;border-radius:50%;background:rgba(255,255,255,.18);color:#fff;display:grid;place-items:center;cursor:pointer;transition:background .2s,transform .25s}
+.prf-tutup:hover{background:rgba(255,255,255,.32);transform:rotate(90deg)}
+.prf-diri{position:relative;text-align:center;padding:0 20px 4px;margin-top:-46px}
+.prf-foto{width:92px;height:92px;margin:0 auto 10px;border-radius:50%;border:5px solid #F4F7FD;display:grid;place-items:center;background:var(--kuning);color:var(--navy);font-size:30px;font-weight:800;box-shadow:0 8px 20px rgba(10,61,92,.2)}
+.prf-diri h3{font-size:19px;line-height:1.3;overflow-wrap:anywhere}
+.prf-user{color:var(--abu);font-size:13px}
+.prf-lencana{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin-top:10px}
+.prf-lencana span{display:inline-flex;align-items:center;gap:5px;border-radius:99px;padding:4px 12px;font-size:12px;font-weight:700;background:#DBEAFE;color:#1D4ED8}
+.prf-lencana span.ok{background:#DCFCE7;color:var(--hijau)}
+.prf-lencana svg.i{width:13px;height:13px}
+.prf-isi{padding:16px}
+.prf-grup{background:#fff;border:1px solid var(--garis);border-radius:16px;padding:4px 14px}
+.prf-baris{display:flex;gap:12px;align-items:center;padding:12px 0;border-top:1px solid #EEF1F7}
+.prf-baris:first-child{border-top:0}
+.prf-ik{flex:none;width:36px;height:36px;border-radius:11px;display:grid;place-items:center;background:var(--panel);color:var(--biru)}
+.prf-baris div{min-width:0}
+.prf-baris small{display:block;color:var(--abu);font-size:11px;font-weight:600}
+.prf-baris b{display:block;font-size:13.5px;overflow-wrap:anywhere}
+.prf-latar.buka .prf-foto{animation:prf-pop .45s .08s cubic-bezier(.2,1.4,.4,1) both}
+.prf-latar.buka .prf-baris{animation:prf-naik .35s both;animation-delay:calc(var(--n) * 55ms + 80ms)}
+.prf-kerangka{height:60px;border-radius:14px;margin-bottom:10px;background:linear-gradient(90deg,#E8EDF6 25%,#F7F9FD 50%,#E8EDF6 75%);background-size:200% 100%;animation:prf-kilau 1.1s linear infinite}
+.prf-pesan{padding:28px 8px;text-align:center;color:var(--abu)}
+.prf-pesan button{margin-top:10px}
+.prf-kaki{padding:14px 16px calc(14px + env(safe-area-inset-bottom));background:#fff;border-top:1px solid var(--garis)}
 .prf-kaki .keluar{width:100%;margin:0}
-.prf-pesan{padding:28px 0;text-align:center;color:var(--abu)}
+@keyframes prf-pop{from{transform:scale(.5);opacity:0}}
+@keyframes prf-naik{from{opacity:0;transform:translateY(10px)}}
+@keyframes prf-kilau{to{background-position:-200% 0}}
+/* HP: muncul dari bawah (bottom sheet) */
+@media (max-width:600px){
+  .prf-panel{top:auto;left:0;right:0;bottom:0;width:100%;max-width:100%;max-height:92vh;max-height:92dvh;border-radius:24px 24px 0 0;transform:translateY(105%)}
+  .prf-sampul{height:96px}
+}
+@media (prefers-reduced-motion:reduce){.prf-latar,.prf-panel{transition:none!important}}
 </style>
 <script>
 (function () {
   const akun = $('.akun');
   akun.setAttribute('role', 'button'); akun.setAttribute('tabindex', '0'); akun.title = 'Lihat profil';
+  const lama = document.querySelector('.prf-latar'); if (lama) lama.remove();
   const latar = document.createElement('div');
   latar.className = 'prf-latar';
-  latar.innerHTML = '<aside class="prf-panel" role="dialog" aria-label="Profil saya">' +
-    '<div class="prf-kepala"><button type="button" class="prf-tutup" aria-label="Tutup">' + ikon('close') + '</button>' +
-    '<div class="prf-foto"></div><b class="prf-nama"></b><span class="pill"></span></div>' +
-    '<div class="prf-isi"></div>' +
+  latar.innerHTML = '<aside class="prf-panel" role="dialog" aria-modal="true" aria-label="Profil saya">' +
+    '<button type="button" class="prf-tutup" aria-label="Tutup">' + ikon('close') + '</button>' +
+    '<div class="prf-gulir"><div class="prf-sampul"></div>' +
+    '<div class="prf-diri"><div class="prf-foto"></div><h3></h3><div class="prf-user"></div><div class="prf-lencana"></div></div>' +
+    '<div class="prf-isi"></div></div>' +
     '<div class="prf-kaki"><button type="button" class="keluar">' + ikon('logout') + 'Keluar</button></div></aside>';
   document.body.appendChild(latar);
   const q = s => $(s, latar);
+  let simpanan = null;
 
-  function kepala(nama, peran) {
-    q('.prf-nama').textContent = nama;
-    q('.prf-foto').textContent = (nama || '?').trim().charAt(0).toUpperCase();
-    q('.pill').textContent = peran || 'Admin';
+  const gambar = d => '<svg class="i" viewBox="0 0 24 24">' + d + '</svg>';
+  const IKON = {
+    id: gambar('<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="11" r="2"/><path d="M6 16c0-1.5 1.5-2.5 3-2.5s3 1 3 2.5M14 10h4M14 14h4"/>'),
+    email: gambar('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 7 9-7"/>'),
+    hp: gambar('<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 17h2"/>'),
+    bagian: gambar('<path d="M4 21V5l8-2v18M12 9h8v12M2 21h20M7 8h2M7 12h2M7 16h2M15 13h2M15 17h2"/>')
+  };
+
+  function kepala(nama, username, peran, verifikasi) {
+    const n = String(nama || 'Admin').trim();
+    q('.prf-diri h3').textContent = n;
+    q('.prf-foto').textContent = n.split(/\s+/).slice(0, 2).map(k => k.charAt(0)).join('').toUpperCase() || '?';
+    q('.prf-user').textContent = username ? '@' + username : '';
+    const sah = /verif/i.test(verifikasi || '') && !/belum|tidak/i.test(verifikasi);
+    q('.prf-lencana').innerHTML = '<span>' + ikon('user') + esc(peran || 'Admin') + '</span>' +
+      (verifikasi ? '<span class="' + (sah ? 'ok' : '') + '">' + ikon('check') + esc(verifikasi) + '</span>' : '');
   }
 
-  async function buka() {
-    latar.classList.add('buka');
-    kepala($('#u-nama').textContent, 'Admin');
-    q('.prf-isi').innerHTML = '<div class="prf-pesan">Memuat...</div>';
-    q('.prf-tutup').focus();
+  function isi(p) {
+    kepala(p.nama || p.username, p.username, p.peran, p.verifikasi);
+    q('.prf-isi').innerHTML = '<div class="prf-grup">' +
+      [['id', 'ID Pengguna', p.id], ['email', 'Email', p.email], ['hp', 'No. HP', p.hp], ['bagian', 'Bagian', p.bagian]]
+        .map((b, i) => '<div class="prf-baris" style="--n:' + i + '"><span class="prf-ik">' + IKON[b[0]] + '</span><div><small>' + b[1] + '</small><b>' + esc(b[2] || '-') + '</b></div></div>').join('') + '</div>';
+  }
+
+  async function muat() {
+    if (!simpanan) q('.prf-isi').innerHTML = '<div class="prf-kerangka"></div><div class="prf-kerangka"></div><div class="prf-kerangka"></div>';
     try {
       const r = await panggil('adminGetProfil');
       if (!r || !r.ok) throw new Error((r && r.pesan) || 'Gagal memuat profil.');
-      const p = r.profil;
-      kepala(p.nama || p.username, p.peran);
-      q('.prf-isi').innerHTML = [['ID Pengguna', p.id], ['Username', p.username], ['Email', p.email], ['No. HP', p.hp], ['Bagian', p.bagian], ['Status Akun', p.verifikasi]]
-        .map(b => '<div class="prf-baris"><small>' + b[0] + '</small><span>' + esc(b[1] || '-') + '</span></div>').join('');
-    } catch (e) { q('.prf-isi').innerHTML = '<div class="prf-pesan">' + esc(e.message) + '</div>'; }
+      const baru = JSON.stringify(r.profil);
+      if (baru !== simpanan) { simpanan = baru; isi(r.profil); }
+    } catch (e) {
+      if (!simpanan) q('.prf-isi').innerHTML = '<div class="prf-pesan">' + esc(e.message || 'Gagal memuat profil.') + '<br><button type="button" class="btn sekunder prf-ulang">Coba lagi</button></div>';
+    }
+  }
+
+  function buka() {
+    if (!simpanan) kepala($('#u-nama').textContent, '', 'Admin', '');
+    latar.classList.add('buka');
+    setTimeout(() => q('.prf-tutup').focus(), 60);
+    muat();
   }
   const tutup = () => latar.classList.remove('buka');
 
-  akun.addEventListener('click', buka);
+  akun.addEventListener('click', e => { e.stopPropagation(); const n = document.querySelector('.ntf-panel'); if (n) n.hidden = true; buka(); });
   akun.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); buka(); } });
   latar.addEventListener('click', e => {
     if (e.target === latar || e.target.closest('.prf-tutup')) tutup();
+    else if (e.target.closest('.prf-ulang')) muat();
     else if (e.target.closest('.keluar')) { tutup(); $('#keluar').click(); }
   });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') tutup(); });
