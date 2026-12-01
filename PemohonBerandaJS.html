@@ -59,11 +59,7 @@ function bpRenderRingkas() {
 }
 
 function bpRenderNotif() {
-  var r = bp.data.ringkasan, n = [];
-  if (r.perluDinilai) n.push(r.perluDinilai + ' perjalanan menunggu penilaian Anda.');
-  if (r.menunggu) n.push(r.menunggu + ' booking menunggu persetujuan admin.');
-  if (bp.data.mendatang) n.push('Perjalanan ' + bp.data.mendatang.status.toLowerCase() + ': ' + bp.data.mendatang.tujuan + ', ' + bpTgl(bp.data.mendatang.tanggal) + '.');
-  setNotif(n);
+  if (typeof muatNotif === 'function') muatNotif();
 }
 
 function bpDaftar() {
@@ -105,6 +101,23 @@ function bpLabelHari(tgl) {
   return (selisih === 0 ? 'Hari Ini, ' : selisih === 1 ? 'Besok, ' : '') + pendek;
 }
 
+// 0812..., 812..., +62 812... semuanya jadi 62812...
+function bpWaNomor(hp) {
+  var n = String(hp || '').replace(/\D/g, '');
+  if (n.indexOf('620') === 0) n = '62' + n.slice(3);
+  else if (n.charAt(0) === '0') n = '62' + n.slice(1);
+  else if (n.charAt(0) === '8') n = '62' + n;
+  return /^62\d{8,13}$/.test(n) ? n : '';
+}
+
+// Nomor tidak valid / kosong: tombol WA tidak ditampilkan
+function bpTombolWa(hp, pesan, nama) {
+  var n = bpWaNomor(hp);
+  if (!n) return '';
+  return '<a class="wa-btn" href="https://wa.me/' + n + '?text=' + encodeURIComponent(pesan) +
+    '" target="_blank" rel="noopener" title="Chat WhatsApp" aria-label="Chat WhatsApp ' + bpEsc(nama) + '"><i class="fab fa-whatsapp"></i></a>';
+}
+
 function bpRenderMendatang() {
   var b = bp.data.mendatang, el = bpEl('bpMendatang');
   var judul = '<div class="hh"><h2>Perjalanan<br>Mendatang</h2>';
@@ -114,9 +127,14 @@ function bpRenderMendatang() {
     ? '<div class="vrow"><div class="ico"><i class="fas fa-car"></i></div><div class="t">' + bpEsc(m.nama || m.plat) +
       (m.ket ? '<small>' + bpEsc(m.ket) + '</small>' : '') + '</div>' + (m.plat ? '<span class="plat">' + bpEsc(m.plat) + '</span>' : '') + '</div>'
     : '<div class="vrow"><div class="ico"><i class="fas fa-car"></i></div><div class="t"><span class="wait">Mobil belum dialokasikan</span></div></div>';
+  var pesanWa = d ? 'Halo Bapak/Ibu ' + d.nama + ', saya ' + (USER.nama || '') + (USER.bagian ? ' (' + USER.bagian + ')' : '') +
+    '. Terkait perjalanan dinas ke ' + b.tujuan + ' pada ' + bpTgl(b.tanggal) + ', ' + bpJam(b) + '.' : '';
   var driver = d
     ? '<div class="vrow"><div class="ico y">' + bpEsc(bpInisial(d.nama)) + '</div><div class="t">' + bpEsc(d.nama) + '<small>Driver Operasional</small></div>' +
-      (hp ? '<a class="tel" href="tel:' + hp + '" target="_top" rel="noopener" data-nama="' + bpEsc(d.nama) + '" onclick="return bpTelepon(this)" aria-label="Telepon ' + bpEsc(d.nama) + '"><i class="fas fa-phone"></i></a>' : '') + '</div>'
+      (hp ? '<div class="acts">' +
+        '<a class="tel" href="tel:' + hp + '" target="_top" rel="noopener" data-nama="' + bpEsc(d.nama) + '" onclick="return bpTelepon(this)" aria-label="Telepon ' + bpEsc(d.nama) + '"><i class="fas fa-phone"></i></a>' +
+        bpTombolWa(d.noHp, pesanWa, d.nama) +
+      '</div>' : '') + '</div>'
     : '<div class="vrow"><div class="ico y"><i class="fas fa-user"></i></div><div class="t"><span class="wait">Driver belum ditugaskan</span></div></div>';
   el.innerHTML = judul + '<span class="when">' + bpEsc(bpLabelHari(b.tanggal)) + '</span></div>' +
     '<div class="tbox"><div class="k">Tujuan Penugasan</div><h3>' + bpEsc(b.tujuan) + '</h3>' +
